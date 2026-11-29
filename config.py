@@ -43,7 +43,7 @@ LOG_MAX_SHOWN = 500
 MAX_UPLOAD = 12 * 1024 * 1024
 MAX_IMAGES = 6
 
-TOPIC_ROW, HEADER_ROW, FIRST_ROW = 3, 4, 5
+TOPIC_ROW, HEADER_ROW, FIRST_ROW = 3, 4, 5	
 FIRST_DATE_COL = 8          # column H
 MAX_COL, MAX_ROW = 200, 300
 CODES = {"p": "Present", "x": "Absent", "l": "Late", "e": "Excused", "r": "Recited"}

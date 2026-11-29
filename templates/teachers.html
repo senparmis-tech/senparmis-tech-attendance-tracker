@@ -158,7 +158,7 @@
                 <button class="btn small" type="submit">Set</button>
               </form>
               {% if t.id != teacher_id %}
-              <form class="inline" method="post" action="{{ url_for('teachers_delete') }}" onsubmit="return confirm('Remove account {{ t.display_name|e }} ({{ t.username|e }})?')">
+              <form class="inline" method="post" action="{{ url_for('teachers_delete') }}" data-msg="Remove account {{ t.display_name|e }} ({{ t.username|e }})?" onsubmit="return confirm(this.dataset.msg)">
                 <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
                 <input type="hidden" name="teacher_id" value="{{ t.id }}">
                 <button class="btn small danger" type="submit">Remove</button>

@@ -169,7 +169,7 @@
         <b>{{ it.label }}:</b> {{ it.title }} <span class="muted">(/ {{ it.max_score|round(1) }})</span>
       </span>
       {% else %}
-      <form class="inline" method="post" action="{{ url_for('grades_item_delete') }}" onsubmit="return confirm('Delete {{ it.label|e }} {{ it.title|e }} and all recorded scores?')">
+      <form class="inline" method="post" action="{{ url_for('grades_item_delete') }}" data-msg="Delete {{ it.label|e }} {{ it.title|e }} and all recorded scores?" onsubmit="return confirm(this.dataset.msg)">
         <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
         <input type="hidden" name="subject" value="{{ subject }}">
         <input type="hidden" name="section" value="{{ section }}">

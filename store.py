@@ -1430,7 +1430,7 @@ def assign_subject_teacher(subject_name, teacher_id):
 
 # -------------------------------------------------------- student profiles
 def update_student_profile(name, new_name=None, student_no="", guardian_name="",
-                           guardian_phone="", email="", address=""):
+                           guardian_phone="", email="", address="", subject=None, section=None):
     old_k = key_of(name)
     cleaned_new = safe_text(new_name or name) or clean_name(name)
     new_k = key_of(cleaned_new)
@@ -1441,9 +1441,18 @@ def update_student_profile(name, new_name=None, student_no="", guardian_name="",
     addr = safe_text(address)[:240]
 
     def run(conn):
-        row = conn.execute("SELECT id FROM students WHERE name_key = ?", (old_k,)).fetchone()
+        # `students` is one school-wide table, so looking a student up by name alone let any
+        # teacher rewrite a student who was only on another teacher's roster. Resolve the
+        # student through the caller's own subject/section instead.
+        if not subject:
+            raise ValueError("Choose a subject before editing a student's profile.")
+        sec = _section_of(conn, subject, section)
+        row = conn.execute(
+            "SELECT st.id FROM students st JOIN enrollments e ON e.student_id = st.id "
+            "WHERE st.name_key = ? AND e.section_id = ?", (old_k, sec)).fetchone()
         if not row:
-            raise ValueError("Student was not found.")
+            # Deliberately generic so the error cannot be used to probe another roster.
+            raise ValueError("That student is not on this section's list.")
         if new_k != old_k and conn.execute("SELECT 1 FROM students WHERE name_key = ? AND id != ?",
                                            (new_k, row["id"])).fetchone():
             raise ValueError("Another student already has that name.")

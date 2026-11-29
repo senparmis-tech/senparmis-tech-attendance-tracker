@@ -218,7 +218,7 @@ def api_student_profile():
         saved = update_student_profile(
             old_name, new_name=clean_name(_s(b, "name")) or old_name, student_no=_s(b, "student_no"),
             guardian_name=_s(b, "guardian_name"), guardian_phone=_s(b, "guardian_phone"),
-            email=_s(b, "email"), address=_s(b, "address"))
+            email=_s(b, "email"), address=_s(b, "address"), subject=_s(b, "subject"), section=_sec(b))
     except ValueError as err:
         return _fail(str(err))
     log_change("Student profile updated", _s(b, "subject"), f"{saved} (ID: {_s(b, 'student_no') or '—'})")

@@ -211,14 +211,14 @@ table.stu-table tr:hover td { background: var(--hover); }
     <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
       {% if is_archived %}
       <form class="inline" method="post" action="{{ url_for('subjects_unarchive') }}"
-            onsubmit="return confirm('Restore {{ subject|e }} to active status?')">
+            data-msg="Restore {{ subject|e }} to active status?" onsubmit="return confirm(this.dataset.msg)">
         <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
         <input type="hidden" name="subject" value="{{ subject }}">
         <button class="btn small primary" type="submit">Restore Active</button>
       </form>
       {% else %}
       <form class="inline" method="post" action="{{ url_for('subjects_archive') }}"
-            onsubmit="return confirm('📦 ARCHIVE {{ subject|e }}?\n\nThis marks the subject as completed. It will be hidden from daily roll calls and active workflows, but all attendance records, grades, and logs are preserved and read-only. Continue?')">
+            data-msg="📦 ARCHIVE {{ subject|e }}?&#10;&#10;This marks the subject as completed. It will be hidden from daily roll calls and active workflows, but all attendance records, grades, and logs are preserved and read-only. Continue?" onsubmit="return confirm(this.dataset.msg)">
         <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
         <input type="hidden" name="subject" value="{{ subject }}">
         <button class="btn small secondary" type="submit" title="Archive this completed subject">
@@ -228,7 +228,7 @@ table.stu-table tr:hover td { background: var(--hover); }
       </form>
       {% endif %}
       <form class="inline" method="post" action="{{ url_for('subjects_delete') }}"
-            onsubmit="return confirm('⚠️ DELETE {{ subject|e }}?\n\nThis will permanently remove this subject, all sections, and attendance records. Continue?')">
+            data-msg="⚠️ DELETE {{ subject|e }}?&#10;&#10;This will permanently remove this subject, all sections, and attendance records. Continue?" onsubmit="return confirm(this.dataset.msg)">
         <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
         <input type="hidden" name="subject" value="{{ subject }}">
         <button class="btn small danger" type="submit">Delete Subject</button>
@@ -287,7 +287,7 @@ table.stu-table tr:hover td { background: var(--hover); }
       {% if section_names and section_names|length > 1 %}
       <div>
         <form method="post" action="{{ url_for('sections_delete') }}"
-              onsubmit="return confirm('Delete section {{ section|e }} from {{ subject|e }}? All attendance records for this section will be removed.')">
+              data-msg="Delete section {{ section|e }} from {{ subject|e }}? All attendance records for this section will be removed." onsubmit="return confirm(this.dataset.msg)">
         <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
           <input type="hidden" name="subject" value="{{ subject }}">
           <input type="hidden" name="section" value="{{ section }}">
@@ -308,7 +308,7 @@ table.stu-table tr:hover td { background: var(--hover); }
           </form>
           {% if subject_img_url %}
           <form class="inline" method="post" action="{{ url_for('subjects_delete_image') }}"
-                onsubmit="return confirm('Reset to default header picture for {{ subject|e }}?')">
+                data-msg="Reset to default header picture for {{ subject|e }}?" onsubmit="return confirm(this.dataset.msg)">
             <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
             <input type="hidden" name="subject" value="{{ subject }}">
             <button class="btn small danger" type="submit">Reset to Default</button>
@@ -402,7 +402,7 @@ table.stu-table tr:hover td { background: var(--hover); }
     </td>
     <td style="text-align:right;white-space:nowrap;vertical-align:top;padding:10px 0 10px 8px">
       <form class="inline" method="post" action="{{ url_for('students_remove') }}"
-            onsubmit="return confirm('Remove {{ s.name|e }} from {{ subject|e }} ({{ section|e }})? Attendance marks for this section will be deleted.')">
+            data-msg="Remove {{ s.name|e }} from {{ subject|e }} ({{ section|e }})? Attendance marks for this section will be deleted." onsubmit="return confirm(this.dataset.msg)">
         <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
         <input type="hidden" name="subject" value="{{ subject }}">
         <input type="hidden" name="section" value="{{ section or '' }}">
@@ -412,7 +412,7 @@ table.stu-table tr:hover td { background: var(--hover); }
       </form>
       {% if not is_monitor %}
       <form class="inline" method="post" action="{{ url_for('students_remove') }}"
-            onsubmit="return confirm('Remove {{ s.name|e }} from ALL subjects and sections?')">
+            data-msg="Remove {{ s.name|e }} from ALL subjects and sections?" onsubmit="return confirm(this.dataset.msg)">
         <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
         <input type="hidden" name="subject" value="{{ subject }}">
         <input type="hidden" name="section" value="{{ section or '' }}">
@@ -472,7 +472,7 @@ table.stu-table tr:hover td { background: var(--hover); }
             <a class="btn small secondary" href="{{ url_for('records', subject=asub.name) }}">View Records</a>
             <a class="btn small secondary" href="{{ url_for('grades_page', subject=asub.name) }}">Gradebook</a>
             {% if not is_monitor %}
-            <form class="inline" method="post" action="{{ url_for('subjects_unarchive') }}" style="display:inline;margin-left:4px" onsubmit="return confirm('Restore {{ asub.name|e }} back to active status?')">
+            <form class="inline" method="post" action="{{ url_for('subjects_unarchive') }}" style="display:inline;margin-left:4px" data-msg="Restore {{ asub.name|e }} back to active status?" onsubmit="return confirm(this.dataset.msg)">
               <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
               <input type="hidden" name="subject" value="{{ asub.name }}">
               <button class="btn small primary" type="submit">Restore Active</button>

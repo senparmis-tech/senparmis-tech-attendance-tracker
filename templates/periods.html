@@ -160,7 +160,7 @@
               <a class="btn small secondary" href="{{ url_for('periods_download', subject=subject, section=section, period=p.id) }}">Excel</a>
               {% if p.locked and is_admin %}
               <form class="inline" method="post" action="{{ url_for('periods_unlock') }}"
-                    onsubmit="return confirm('Reopen {{ p.label|e }}? It will become the active term again.')">
+                    data-msg="Reopen {{ p.label|e }}? It will become the active term again." onsubmit="return confirm(this.dataset.msg)">
                 <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
                 <input type="hidden" name="subject" value="{{ subject }}">
                 <input type="hidden" name="section" value="{{ section }}">

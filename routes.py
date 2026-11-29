@@ -597,7 +597,7 @@ def students_profile():
         saved_name = update_student_profile(
             old_name, new_name=new_name, student_no=student_no,
             guardian_name=guardian_name, guardian_phone=guardian_phone,
-            email=email, address=address)
+            email=email, address=address, subject=subject, section=section or None)
         log_change("Student profile updated", subject, f"{saved_name} (ID: {student_no or '—'})")
         flash(f"Saved profile for {saved_name}.", "ok")
     except ValueError as err:

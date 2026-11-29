@@ -53,7 +53,7 @@
             <td style="white-space:nowrap"><span class="badge done">{{ b.kind }}</span></td>
             <td>{% if b.subjects %}{{ b.subjects|join(', ') }}{% else %}<span class="muted">None</span>{% endif %}</td>
             <td style="text-align:right;white-space:nowrap">
-              <form method="post" action="{{ url_for('backups_restore') }}" onsubmit="return confirm('Restore database to snapshot from {{ b.when|e }} ({{ b.subjects|join(', ')|e }})?\n\nA backup of the current database will be saved first.')" style="margin:0">
+              <form method="post" action="{{ url_for('backups_restore') }}" data-msg="Restore database to snapshot from {{ b.when|e }} ({{ b.subjects|join(', ')|e }})?&#10;&#10;A backup of the current database will be saved first." onsubmit="return confirm(this.dataset.msg)" style="margin:0">
                 <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
                 <input type="hidden" name="filename" value="{{ b.filename }}">
                 <button class="btn small primary" type="submit" style="font-size:12px;padding:3px 10px">↺ Restore Snapshot</button>
