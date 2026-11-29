@@ -58,19 +58,42 @@ else:
 # Add a student to BSCS-1A for attendance tests
 store.add_students(["MMW"], ["Monitor Student"], section="BSCS-1A")
 
+def _attach_csrf(client):
+    """Wrap client.post so every request carries the session's CSRF token.
+
+    Web form posts get a hidden _csrf_token field; API posts get an X-CSRF-Token header.
+    """
+    orig_post = client.post
+
+    def post(path, *args, **kwargs):
+        with client.session_transaction() as sess:
+            token = sess.get("_csrf_token", "")
+        headers = dict(kwargs.get("headers") or {})
+        if path.startswith("/api/"):
+            headers.setdefault("X-CSRF-Token", token)
+        else:
+            data = dict(kwargs.get("data") or {})
+            data["_csrf_token"] = token
+            kwargs["data"] = data
+        kwargs["headers"] = headers
+        return orig_post(path, *args, **kwargs)
+
+    client.post = post
+    return client
+
 def _login(username, password):
     c = app.test_client()
     auth._fails.clear()
     r = c.post("/login", data={"username": username, "password": password})
     assert r.status_code == 302, f"Login failed for {username}: {r.status_code}"
-    return c
+    return _attach_csrf(c)
 
 def _login_api(username, password):
     c = app.test_client()
     auth._fails.clear()
     r = c.post("/api/login", json={"username": username, "password": password})
     assert r.status_code == 200 and r.get_json()["ok"], f"API login failed for {username}"
-    return c
+    return _attach_csrf(c)
 
 def test_monitor_restrictions_web():
     """Section Monitor should only view own section and take attendance; all other actions blocked."""

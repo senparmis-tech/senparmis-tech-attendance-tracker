@@ -3,6 +3,7 @@ Password configuration, per-teacher sign-in/sign-out routes, and request authent
 """
 import hashlib
 import hmac
+import secrets
 import time
 import urllib.parse
 
@@ -90,6 +91,12 @@ MONITOR_ALLOWED_ENDPOINTS = {
 }
 
 
+def _csrf_token():
+    """Generate or retrieve CSRF token from session."""
+    if "_csrf_token" not in session:
+        session["_csrf_token"] = secrets.token_hex(16)
+    return session["_csrf_token"]
+
 @app.context_processor
 def inject_auth():
     return {
@@ -103,6 +110,7 @@ def inject_auth():
         "monitor_sub_name": getattr(g, "monitor_sub_name", None),
         "preview_section_id": getattr(g, "preview_section_id", None),
         "auth_on": bool(list_teachers()),
+        "csrf_token": _csrf_token,
     }
 
 
@@ -149,6 +157,19 @@ def gate():
                 g.monitor_sub_name = row['sub_name']
         except Exception:
             pass
+
+    if request.endpoint in PUBLIC_ENDPOINTS:
+        return None
+
+    # CSRF validation for authenticated state-changing requests only.
+    # Unauthenticated requests fall through to the role/API checks below
+    # and correctly return 401 (anonymous API) or a redirect (anonymous web).
+    if request.method == "POST" and role:
+        csrf_token = request.form.get("_csrf_token") or request.headers.get("X-CSRF-Token", "")
+        session_token = session.get("_csrf_token", "")
+        if not csrf_token or not hmac.compare_digest(csrf_token, session_token):
+            msg = "Invalid CSRF token. Please refresh the page and try again."
+            return (jsonify(ok=False, error=msg), 403) if request.path.startswith("/api/") else (msg, 403)
     if request.endpoint in PUBLIC_ENDPOINTS:
         return None
     if g.is_monitor:
@@ -216,6 +237,7 @@ def login():
                     session.clear()
                     session.update(role="teacher", teacher_id=matched_teacher["id"],
                                    pv=pw_version("teacher_db", matched_teacher["password_hash"]))
+                    _csrf_token()  # ensure session always carries a CSRF token after login
                     session.permanent = True
                     _fails.pop(key, None)
                     log_change("Sign-in", "", f"Teacher '{matched_teacher['display_name']}' ({matched_teacher['username']}) signed in")
@@ -230,6 +252,7 @@ def login():
                 session.clear()
                 shash = get_student_hash()
                 session.update(role="student", pv=pw_version("student_db", shash or ""))
+                _csrf_token()  # ensure session always carries a CSRF token after login
                 session.permanent = True
                 _fails.pop(key, None)
                 log_change("Sign-in", "", f"{role.capitalize()} signed in")
@@ -270,6 +293,7 @@ def api_login():
             session.clear()
             session.update(role="teacher", teacher_id=matched_teacher["id"],
                            pv=pw_version("teacher_db", matched_teacher["password_hash"]))
+            _csrf_token()  # ensure session always carries a CSRF token after login
             session.permanent = True
             _fails.pop(key, None)
             log_change("API Sign-in", "", f"Teacher '{matched_teacher['display_name']}' signed in via Mobile App")
@@ -302,6 +326,7 @@ def api_login():
         session.clear()
         shash = get_student_hash()
         session.update(role="student", pv=pw_version("student_db", shash or ""))
+        _csrf_token()  # ensure session always carries a CSRF token after API login
         session.permanent = True
         _fails.pop(key, None)
         log_change("API Sign-in", "", f"{role.capitalize()} signed in via Mobile App")

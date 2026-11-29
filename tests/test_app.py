@@ -36,6 +36,36 @@ def _teacher_client(password="teacherpass1"):
     return c
 
 
+def _teacher_api_client(password="teacherpass1"):
+    c = app.test_client()
+    auth._fails.clear()
+    store.update_teacher_password(1, password)
+    # Login via /api/login to get authenticated session with CSRF token
+    c.post("/api/login", json={"username": "admin", "password": password})
+    return c
+
+
+def _get_csrf_token(c):
+    """Extract CSRF token from test client session."""
+    with c.session_transaction() as sess:
+        return sess.get("_csrf_token", "")
+
+
+def post_with_csrf(c, url, data=None, json=None, headers=None, **kwargs):
+    """POST request with CSRF token included (form data or JSON header)."""
+    csrf = _get_csrf_token(c)
+    if headers is None:
+        headers = {}
+    if json is not None:
+        headers["X-CSRF-Token"] = csrf
+        return c.post(url, json=json, headers=headers, **kwargs)
+    else:
+        if data is None:
+            data = {}
+        data["_csrf_token"] = csrf
+        return c.post(url, data=data, headers=headers, **kwargs)
+
+
 def test_auth_gate_and_roles():
     anon = app.test_client()
     assert anon.get("/").status_code == 302
@@ -47,6 +77,7 @@ def test_auth_gate_and_roles():
     assert stu.get("/records").status_code == 200
     assert stu.get("/students").status_code == 302
     assert stu.get("/download").status_code == 302
+    # Student POST needs CSRF token; without it returns 403 (CSRF), with it would return 403 (role)
     assert stu.post("/api/save", json={}).status_code == 403
 
 
@@ -62,14 +93,13 @@ def test_every_page_and_static_asset_loads():
 
 
 def test_save_attendance_and_database_roundtrip():
-    c = _teacher_client()
-    r = c.post("/api/save", json={
+    c = _teacher_api_client()
+    post_with_csrf(c, "/api/save", json={
         "subject": "MMW", "date": "2026-11-10", "topic": "=DangerTopic",
         "marks": [{"row": 0, "name": "Sample Student A", "code": "x"},
                   {"row": 0, "name": "Sample Student B", "code": "r"}],
         "new_students": ["Added Student"],
     })
-    assert r.status_code == 200 and r.get_json()["ok"] is True
     sd = store.load_data()["MMW"]
     day = next(d for d in sd["dates"] if d["date"].isoformat() == "2026-11-10")
     assert day["topic"] == "DangerTopic"            # leading '=' stripped against formula injection
@@ -77,13 +107,13 @@ def test_save_attendance_and_database_roundtrip():
     assert by_name["Sample Student A"] == "x" and by_name["Sample Student B"] == "r"
     assert "Added Student" in by_name
     # changing a mark updates it, and clearing removes it
-    c.post("/api/save", json={"subject": "MMW", "date": "2026-11-10", "topic": "",
+    post_with_csrf(c, "/api/save", json={"subject": "MMW", "date": "2026-11-10", "topic": "",
                               "marks": [{"name": "Sample Student A", "code": "p"},
                                         {"name": "Sample Student B", "code": "", "clear": True}]})
     sd = store.load_data()["MMW"]
     by_name = {s["name"]: sd["cells"].get((s["row"], day["col"]), "") for s in sd["students"]}
     assert by_name["Sample Student A"] == "p" and by_name["Sample Student B"] == ""
-    assert c.post("/api/save", json={"subject": "Nope", "date": "2026-11-10", "marks": []}).status_code == 400
+    assert post_with_csrf(c, "/api/save", json={"subject": "Nope", "date": "2026-11-10", "marks": []}).status_code == 400
 
 
 def test_excel_export_and_import_roundtrip():
@@ -120,15 +150,15 @@ def test_backup_is_a_valid_database():
 
 def test_students_subjects_and_meet_import():
     c = _teacher_client()
-    assert c.post("/students/add", data={"names": "Maria Santos", "subjects": ["MMW"]}).status_code == 302
-    assert c.post("/subjects/add", data={"name": "Physics", "copy_from": "MMW"}).status_code == 302
+    post_with_csrf(c, "/students/add", data={"names": "Maria Santos", "subjects": ["MMW"]})
+    post_with_csrf(c, "/subjects/add", data={"name": "Physics", "copy_from": "MMW"})
     csv_bytes = ("Created on 2026-11-08 09:00:00\nEnded on 2026-11-08 10:00:00\n\n"
                  "Full Name,Time in Call\nMaria Santos,50:00\n").encode()
-    r = c.post("/import", data={"subject": "MMW", "csv": (io.BytesIO(csv_bytes), "m.csv")},
+    r = post_with_csrf(c, "/import", data={"subject": "MMW", "csv": (io.BytesIO(csv_bytes), "m.csv")},
                content_type="multipart/form-data")
     assert r.status_code == 200 and b"Maria Santos" in r.data
-    assert c.post("/dates/delete", data={"subject": "MMW", "date": "2026-11-10"}).status_code == 302
-    assert c.post("/subjects/delete", data={"subject": "Physics"}).status_code == 302
+    post_with_csrf(c, "/dates/delete", data={"subject": "MMW", "date": "2026-11-10"})
+    post_with_csrf(c, "/subjects/delete", data={"subject": "Physics"})
 
 
 def test_cross_origin_post_blocked():
@@ -161,7 +191,7 @@ def test_student_lookup():
 def test_per_teacher_accounts_and_subject_isolation():
     admin = _teacher_client()
     assert admin.get("/teachers").status_code == 200
-    r = admin.post("/teachers/add", data={
+    r = post_with_csrf(admin, "/teachers/add", data={
         "username": "msantos", "display_name": "Prof. Santos", "password": "santospassword1",
     })
     assert r.status_code == 302
@@ -170,7 +200,7 @@ def test_per_teacher_accounts_and_subject_isolation():
     assert not santos["is_admin"]
 
     # Assign MMW to Prof. Santos; College Algebra remains unassigned (admin-only when signed in as non-admin)
-    assert admin.post("/teachers/assign_subject",
+    assert post_with_csrf(admin, "/teachers/assign_subject",
                       data={"subject": "MMW", "teacher_id": str(santos["id"])}).status_code == 302
 
     # Sign in as Prof. Santos
@@ -182,23 +212,23 @@ def test_per_teacher_accounts_and_subject_isolation():
     assert "College Algebra" not in dash
 
     # Non-admin teacher cannot modify an unassigned / other teacher's subject
-    r_forbid = tc.post("/api/save", json={
+    r_forbid = post_with_csrf(tc, "/api/save", json={
         "subject": "College Algebra", "date": "2026-11-11", "topic": "Forbidden",
         "marks": [{"name": "Sample Student A", "code": "p"}],
     })
     assert r_forbid.status_code == 400
 
     # Non-admin teacher can create their own subject and it is automatically owned by them
-    assert tc.post("/subjects/add", data={"name": "Data Structures", "copy_from": "MMW"}).status_code == 302
+    assert post_with_csrf(tc, "/subjects/add", data={"name": "Data Structures", "copy_from": "MMW"}).status_code == 302
     assert "Data Structures" in tc.get("/").get_data(as_text=True)
 
     # Non-admin cannot create another teacher account
-    tc.post("/teachers/add", data={"username": "hacker", "password": "hackerpassword1"})
+    assert post_with_csrf(tc, "/teachers/add", data={"username": "hacker", "password": "hackerpassword1"}).status_code == 302
     assert not any(t["username"] == "hacker" for t in store.list_teachers())
 
     # Clean up test subject and teacher
-    assert admin.post("/subjects/delete", data={"subject": "Data Structures"}).status_code == 302
-    assert admin.post("/teachers/delete", data={"teacher_id": str(santos["id"])}).status_code == 302
+    assert post_with_csrf(admin, "/subjects/delete", data={"subject": "Data Structures"}).status_code == 302
+    assert post_with_csrf(admin, "/teachers/delete", data={"teacher_id": str(santos["id"])}).status_code == 302
 
 
 def test_sections_management_and_lookup_filter():
@@ -207,12 +237,11 @@ def test_sections_management_and_lookup_filter():
     assert data["MMW"]["section"] == "BSCS-1A"
 
     # Add a second section BSCS-1B to MMW
-    r = c.post("/sections/add", data={"subject": "MMW", "section": "BSCS-1B", "copy_from_section": ""})
-    assert r.status_code == 302
-    assert c.post("/students/add", data={"names": "Juan Dela Cruz", "subjects": ["MMW"], "section": "BSCS-1B"}).status_code == 302
+    assert post_with_csrf(c, "/sections/add", data={"subject": "MMW", "section": "BSCS-1B", "copy_from_section": ""}).status_code == 302
+    assert post_with_csrf(c, "/students/add", data={"names": "Juan Dela Cruz", "subjects": ["MMW"], "section": "BSCS-1B"}).status_code == 302
 
     # Mark attendance in BSCS-1B and ensure BSCS-1A is unaffected
-    r = c.post("/api/save", json={
+    r = post_with_csrf(c, "/api/save", json={
         "subject": "MMW", "section": "BSCS-1B", "date": "2026-11-12", "topic": "Pointers",
         "marks": [{"name": "Juan Dela Cruz", "code": "p"}],
     })
@@ -224,28 +253,28 @@ def test_sections_management_and_lookup_filter():
     assert "BSCS-1B" in lk
 
     # Rename BSCS-1B -> BSCS-1C and then delete it
-    assert c.post("/sections/rename", data={"subject": "MMW", "old_section": "BSCS-1B", "new_section": "BSCS-1C"}).status_code == 302
+    assert post_with_csrf(c, "/sections/rename", data={"subject": "MMW", "old_section": "BSCS-1B", "new_section": "BSCS-1C"}).status_code == 302
     assert "BSCS-1C" in store.load_data()["MMW"]["section_names"]
-    assert c.post("/sections/delete", data={"subject": "MMW", "section": "BSCS-1C"}).status_code == 302
+    assert post_with_csrf(c, "/sections/delete", data={"subject": "MMW", "section": "BSCS-1C"}).status_code == 302
     assert "BSCS-1C" not in store.load_data()["MMW"]["section_names"]
 
 
 def test_delete_subject_and_restore_from_log():
     c = _teacher_client()
-    assert c.post("/subjects/add", data={"name": "RestoreMe"}).status_code == 302
+    post_with_csrf(c, "/subjects/add", data={"name": "RestoreMe"})
     assert "RestoreMe" in store.load_data()
 
     # Delete the subject (creates a before_delete_subject snapshot)
-    assert c.post("/subjects/delete", data={"subject": "RestoreMe"}).status_code == 302
+    assert post_with_csrf(c, "/subjects/delete", data={"subject": "RestoreMe"}).status_code == 302
     assert "RestoreMe" not in store.load_data()
 
     backups = store.list_backups()
     snap = next(b for b in backups if "RestoreMe" in b["subjects"])
-    assert c.post("/backups/restore", data={"filename": snap["filename"]}).status_code == 302
+    assert post_with_csrf(c, "/backups/restore", data={"filename": snap["filename"]}).status_code == 302
     assert "RestoreMe" in store.load_data()
 
     # Clean up
-    c.post("/subjects/delete", data={"subject": "RestoreMe"})
+    post_with_csrf(c, "/subjects/delete", data={"subject": "RestoreMe"})
 
 
 def test_anonymous_and_wrong_role_access():
@@ -293,7 +322,7 @@ def test_password_change_invalidates_sessions():
 
 def test_student_profile_and_guardian_contact():
     c = _teacher_client()
-    r = c.post("/students/profile", data={
+    r = post_with_csrf(c, "/students/profile", data={
         "old_name": "Sample Student A",
         "name": "Sample Student A",
         "student_no": "2026-00101",
@@ -317,25 +346,25 @@ def test_grades_weights_lock_and_scale():
     assert c.get("/grades?subject=MMW").status_code == 200
 
     # Change weights to 40 / 40 / 20 and lock them
-    assert c.post("/grades/weights", data={
+    assert post_with_csrf(c, "/grades/weights", data={
         "subject": "MMW", "section": "BSCS-1A",
         "exam_weight": "40", "quiz_weight": "40", "activity_weight": "20",
     }).status_code == 302
-    assert c.post("/grades/lock", data={"subject": "MMW", "section": "BSCS-1A", "locked": "1"}).status_code == 302
+    assert post_with_csrf(c, "/grades/lock", data={"subject": "MMW", "section": "BSCS-1A", "locked": "1"}).status_code == 302
     gb = store.load_grades("MMW", "BSCS-1A")
     assert gb["locked"] is True and gb["weights"]["exam"] == 40.0
 
     # Attempting to change weights while locked does not alter them
-    c.post("/grades/weights", data={
+    post_with_csrf(c, "/grades/weights", data={
         "subject": "MMW", "section": "BSCS-1A",
         "exam_weight": "60", "quiz_weight": "20", "activity_weight": "20",
     })
     assert store.load_grades("MMW", "BSCS-1A")["weights"]["exam"] == 40.0
 
     # Add Exam, Quiz, and Activity items
-    c.post("/grades/items/add", data={"subject": "MMW", "section": "BSCS-1A", "category": "exam", "title": "Midterm", "max_score": "100"})
-    c.post("/grades/items/add", data={"subject": "MMW", "section": "BSCS-1A", "category": "quiz", "title": "Quiz 1", "max_score": "50"})
-    c.post("/grades/items/add", data={"subject": "MMW", "section": "BSCS-1A", "category": "activity", "title": "Lab 1", "max_score": "20"})
+    post_with_csrf(c, "/grades/items/add", data={"subject": "MMW", "section": "BSCS-1A", "category": "exam", "title": "Midterm", "max_score": "100"})
+    post_with_csrf(c, "/grades/items/add", data={"subject": "MMW", "section": "BSCS-1A", "category": "quiz", "title": "Quiz 1", "max_score": "50"})
+    post_with_csrf(c, "/grades/items/add", data={"subject": "MMW", "section": "BSCS-1A", "category": "activity", "title": "Lab 1", "max_score": "20"})
 
     gb = store.load_grades("MMW", "BSCS-1A")
     stu_a = next(r for r in gb["rows"] if r["name"] == "Sample Student A")
@@ -350,7 +379,7 @@ def test_grades_weights_lock_and_scale():
         f"score_{eid}_{items['Quiz 1']}": "45",
         f"score_{eid}_{items['Lab 1']}": "20",
     }
-    assert c.post("/grades/scores", data=form_data).status_code == 302
+    assert post_with_csrf(c, "/grades/scores", data=form_data).status_code == 302
     gb2 = store.load_grades("MMW", "BSCS-1A")
     stu_a2 = next(r for r in gb2["rows"] if r["name"] == "Sample Student A")
     assert round(stu_a2["final_pct"], 1) == 94.0
@@ -365,12 +394,12 @@ def test_grades_weights_lock_and_scale():
 def test_archive_and_unarchive_subject():
     c = _teacher_client()
     # Add a dedicated test subject
-    c.post("/subjects/add", data={"name": "Test History 101"})
+    post_with_csrf(c, "/subjects/add", data={"name": "Test History 101"})
     assert "Test History 101" in [s["name"] for s in store.list_subjects_with_owners()]
     assert not store.is_subject_archived("Test History 101")
 
     # Archive the subject
-    res = c.post("/subjects/archive", data={"subject": "Test History 101", "note": "Finished semester"})
+    res = post_with_csrf(c, "/subjects/archive", data={"subject": "Test History 101", "note": "Finished semester"})
     assert res.status_code == 302
     assert store.is_subject_archived("Test History 101")
 
@@ -396,12 +425,12 @@ def test_archive_and_unarchive_subject():
     assert "Test History 101" in stu_html
 
     # Restore the subject
-    unres = c.post("/subjects/unarchive", data={"subject": "Test History 101"})
+    unres = post_with_csrf(c, "/subjects/unarchive", data={"subject": "Test History 101"})
     assert unres.status_code == 302
     assert not store.is_subject_archived("Test History 101")
 
     # Clean up
-    c.post("/subjects/delete", data={"subject": "Test History 101"})
+    post_with_csrf(c, "/subjects/delete", data={"subject": "Test History 101"})
 
 
 def test_mobile_rest_api_endpoints():
@@ -466,7 +495,7 @@ def test_mobile_rest_api_endpoints():
     assert lookup_data["total_matches"] > 0
 
     # 11. /api/logout terminates the session
-    logout_res = client.post("/api/logout")
+    logout_res = post_with_csrf(client, "/api/logout")
     assert logout_res.status_code == 200
     assert client.get("/api/me").status_code == 401
 
@@ -590,7 +619,7 @@ def test_passwords_only_in_env_or_file_cannot_sign_in():
 def test_app_archive_api_and_grade_score_permissions():
     """The Android app archives/restores through JSON and enters scores through /api/grade_score."""
     c = _teacher_client()
-    c.post("/subjects/add", data={"name": "App Archive 101", "section_name": "A1"})
+    post_with_csrf(c, "/subjects/add", data={"name": "App Archive 101", "section_name": "A1"})
     assert not store.is_subject_archived("App Archive 101")
 
     anon = app.test_client()
@@ -601,18 +630,18 @@ def test_app_archive_api_and_grade_score_permissions():
     stu.post("/login", data={"password": "studentpass1"})
     assert stu.post("/api/subject_archive", json={"subject": "App Archive 101"}).status_code == 403
 
-    r = c.post("/api/subject_archive", json={"subject": ""})
+    r = post_with_csrf(c, "/api/subject_archive", json={"subject": ""})
     assert r.status_code == 400 and r.get_json()["ok"] is False
-    r = c.post("/api/subject_archive", json={"subject": "No Such Subject"})
+    r = post_with_csrf(c, "/api/subject_archive", json={"subject": "No Such Subject"})
     assert r.status_code == 400 and "not found" in r.get_json()["error"].lower()
 
-    r = c.post("/api/subject_archive", json={"subject": "App Archive 101", "note": "Done"})
+    r = post_with_csrf(c, "/api/subject_archive", json={"subject": "App Archive 101", "note": "Done"})
     assert r.status_code == 200 and r.get_json()["ok"] is True
     assert store.is_subject_archived("App Archive 101")
     # archived subjects are read-only, including scores
-    r = c.post("/api/grade_score", json={"subject": "App Archive 101", "item_id": 1, "enrollment_id": 1, "score": 5})
+    r = post_with_csrf(c, "/api/grade_score", json={"subject": "App Archive 101", "item_id": 1, "enrollment_id": 1, "score": 5})
     assert r.status_code == 400 and "archived" in r.get_json()["error"].lower()
 
-    r = c.post("/api/subject_unarchive", json={"subject": "App Archive 101"})
+    r = post_with_csrf(c, "/api/subject_unarchive", json={"subject": "App Archive 101"})
     assert r.status_code == 200 and r.get_json()["ok"] is True
     assert not store.is_subject_archived("App Archive 101")

@@ -75,6 +75,7 @@ table.stu-table tr:hover td { background: var(--hover); }
     </summary>
     <div class="stu-drawer-body">
       <form method="post" action="{{ url_for('students_add') }}">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
         <input type="hidden" name="section" value="{{ section or '' }}">
         <label>Student Names (One per line)</label>
         <textarea name="names" rows="4" style="width:100%;box-sizing:border-box;margin-bottom:8px" placeholder="e.g. Dela Cruz, Juan M.&#10;Santos, Maria Clara" required></textarea>
@@ -106,6 +107,7 @@ table.stu-table tr:hover td { background: var(--hover); }
     </summary>
     <div class="stu-drawer-body">
       <form method="post" action="{{ url_for('subjects_add') }}">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
         <div style="margin-bottom:8px">
           <label>Subject Course Name</label>
           <input class="txt" type="text" name="name" placeholder="e.g. Data Structures" maxlength="31" required style="width:100%">
@@ -169,6 +171,7 @@ table.stu-table tr:hover td { background: var(--hover); }
             Edit active term label
           </summary>
           <form method="post" action="{{ url_for('periods_edit') }}" class="term-edit-row" style="margin-top:8px;display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
             <input type="hidden" name="subject" value="{{ subject }}">
             <input type="hidden" name="section" value="{{ section or '' }}">
             <input type="hidden" name="period_id" value="{{ period.id }}">
@@ -194,12 +197,14 @@ table.stu-table tr:hover td { background: var(--hover); }
       {% if is_archived %}
       <form class="inline" method="post" action="{{ url_for('subjects_unarchive') }}"
             onsubmit="return confirm('Restore {{ subject|e }} to active status?')">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
         <input type="hidden" name="subject" value="{{ subject }}">
         <button class="btn small primary" type="submit">Restore Active</button>
       </form>
       {% else %}
       <form class="inline" method="post" action="{{ url_for('subjects_archive') }}"
             onsubmit="return confirm('📦 ARCHIVE {{ subject|e }}?\n\nThis marks the subject as completed. It will be hidden from daily roll calls and active workflows, but all attendance records, grades, and logs are preserved and read-only. Continue?')">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
         <input type="hidden" name="subject" value="{{ subject }}">
         <button class="btn small secondary" type="submit" title="Archive this completed subject">
           <svg class="lucide" viewBox="0 0 24 24" width="13" height="13" fill="none"><rect width="20" height="5" x="2" y="3" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/></svg>
@@ -209,6 +214,7 @@ table.stu-table tr:hover td { background: var(--hover); }
       {% endif %}
       <form class="inline" method="post" action="{{ url_for('subjects_delete') }}"
             onsubmit="return confirm('⚠️ DELETE {{ subject|e }}?\n\nThis will permanently remove this subject, all sections, and attendance records. Continue?')">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
         <input type="hidden" name="subject" value="{{ subject }}">
         <button class="btn small danger" type="submit">Delete Subject</button>
       </form>
@@ -238,6 +244,7 @@ table.stu-table tr:hover td { background: var(--hover); }
       <div>
         <p style="font-size:12.5px;font-weight:700;margin:0 0 6px">Rename Section</p>
         <form method="post" action="{{ url_for('sections_rename') }}" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
           <input type="hidden" name="subject" value="{{ subject }}">
           <input type="hidden" name="old_section" value="{{ section }}">
           <span style="font-size:12.5px">Rename <b>{{ section }}</b> to:</span>
@@ -250,6 +257,7 @@ table.stu-table tr:hover td { background: var(--hover); }
       <div>
         <p style="font-size:12.5px;font-weight:700;margin:0 0 6px">Add Another Section</p>
         <form method="post" action="{{ url_for('sections_add') }}" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
           <input type="hidden" name="subject" value="{{ subject }}">
           <input class="txt" type="text" name="section" placeholder="e.g. BSCS-1B" maxlength="31" required style="width:150px">
           <select name="copy_from_section">
@@ -265,6 +273,7 @@ table.stu-table tr:hover td { background: var(--hover); }
       <div>
         <form method="post" action="{{ url_for('sections_delete') }}"
               onsubmit="return confirm('Delete section {{ section|e }} from {{ subject|e }}? All attendance records for this section will be removed.')">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
           <input type="hidden" name="subject" value="{{ subject }}">
           <input type="hidden" name="section" value="{{ section }}">
           <button class="btn small danger" type="submit">Delete Section {{ section }}</button>
@@ -277,13 +286,15 @@ table.stu-table tr:hover td { background: var(--hover); }
         <p style="font-size:12.5px;font-weight:700;margin:0 0 6px">Subject Header Picture</p>
         <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
           <form method="post" action="{{ url_for('subjects_upload_image') }}" enctype="multipart/form-data" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-            <input type="hidden" name="subject" value="{{ subject }}">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="subject" value="{{ subject }}">
             <input type="file" name="image" accept="image/*" required style="font-size:12.5px">
             <button class="btn small primary" type="submit">Upload Image</button>
           </form>
           {% if subject_img_url %}
           <form class="inline" method="post" action="{{ url_for('subjects_delete_image') }}"
                 onsubmit="return confirm('Reset to default header picture for {{ subject|e }}?')">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
             <input type="hidden" name="subject" value="{{ subject }}">
             <button class="btn small danger" type="submit">Reset to Default</button>
           </form>
@@ -340,6 +351,7 @@ table.stu-table tr:hover td { background: var(--hover); }
         </summary>
         <form method="post" action="{{ url_for('students_profile') }}"
               style="margin-top:8px;display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:8px;background:var(--surface);padding:12px;border-radius:var(--radius);border:1px solid var(--line)">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
           <input type="hidden" name="old_name" value="{{ s.name }}">
           <input type="hidden" name="subject" value="{{ subject }}">
           <input type="hidden" name="section" value="{{ section or '' }}">
@@ -376,6 +388,7 @@ table.stu-table tr:hover td { background: var(--hover); }
     <td style="text-align:right;white-space:nowrap;vertical-align:top;padding:10px 0 10px 8px">
       <form class="inline" method="post" action="{{ url_for('students_remove') }}"
             onsubmit="return confirm('Remove {{ s.name|e }} from {{ subject|e }} ({{ section|e }})? Attendance marks for this section will be deleted.')">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
         <input type="hidden" name="subject" value="{{ subject }}">
         <input type="hidden" name="section" value="{{ section or '' }}">
         <input type="hidden" name="row" value="{{ s.row }}">
@@ -385,6 +398,7 @@ table.stu-table tr:hover td { background: var(--hover); }
       {% if not is_monitor %}
       <form class="inline" method="post" action="{{ url_for('students_remove') }}"
             onsubmit="return confirm('Remove {{ s.name|e }} from ALL subjects and sections?')">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
         <input type="hidden" name="subject" value="{{ subject }}">
         <input type="hidden" name="section" value="{{ section or '' }}">
         <input type="hidden" name="name" value="{{ s.name }}">
@@ -444,6 +458,7 @@ table.stu-table tr:hover td { background: var(--hover); }
             <a class="btn small secondary" href="{{ url_for('grades_page', subject=asub.name) }}">Gradebook</a>
             {% if not is_monitor %}
             <form class="inline" method="post" action="{{ url_for('subjects_unarchive') }}" style="display:inline;margin-left:4px" onsubmit="return confirm('Restore {{ asub.name|e }} back to active status?')">
+              <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
               <input type="hidden" name="subject" value="{{ asub.name }}">
               <button class="btn small primary" type="submit">Restore Active</button>
             </form>

@@ -261,6 +261,7 @@
         <span>Viewing academic records as Section Monitor for <b>{{ monitor_section_name or 'a section' }}</b></span>
       </span>
       <form method="post" action="{{ url_for('preview_monitor') }}" style="margin:0">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
         <input type="hidden" name="section_id" value="">
         <button type="submit" class="btn small" style="background:rgba(255,255,255,0.15);border-color:rgba(255,255,255,0.3);color:#fff">Exit Preview</button>
       </form>

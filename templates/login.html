@@ -74,6 +74,7 @@
       {% endif %}
 
       <form method="post" action="{{ url_for('login') }}">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
         <div class="portal-field">
           <label for="username">Username / Account ID</label>
           <input type="text" id="username" name="username" value="{{ username or '' }}" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="Faculty username (leave blank if you are a student)" aria-describedby="username-help">
