@@ -58,11 +58,82 @@ def locked_page(problem):
     return html, 503
 
 
-_fails = {}
+def _record_fail(key, count, until):
+    """Persist a failed sign-in attempt so the lock survives a restart."""
+    import db
+    conn = db.connect()
+    try:
+        conn.execute("INSERT OR REPLACE INTO login_attempts (key, count, until) VALUES (?, ?, ?)",
+                     (key, count, until))
+        # Drop entries whose lock has long expired so the table cannot grow forever.
+        conn.execute("DELETE FROM login_attempts WHERE until != 0 AND until < ?", (time.time() - 86400,))
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def _get_fail(key):
+    import db
+    conn = db.connect()
+    try:
+        row = conn.execute("SELECT count, until FROM login_attempts WHERE key = ?", (key,)).fetchone()
+    finally:
+        conn.close()
+    return (row["count"], row["until"]) if row else (0, 0)
+
+
+def _clear_fail(key):
+    import db
+    conn = db.connect()
+    try:
+        conn.execute("DELETE FROM login_attempts WHERE key = ?", (key,))
+        conn.commit()
+    finally:
+        conn.close()
+
+
+class _FailStore(dict):
+    """Rate-limit store backed by SQLite.
+
+    Kept dict-shaped (get / pop / clear / [key] = (count, until)) so callers and tests can use
+    the familiar mapping API while the actual state lives in the database.
+    """
+
+    def get(self, key, default=(0, 0)):
+        return _get_fail(key)
+
+    def pop(self, key, default=None):
+        _clear_fail(key)
+        return default
+
+    def __setitem__(self, key, value):
+        count, until = value
+        _record_fail(key, count, until)
+
+    def clear(self):
+        import db
+        conn = db.connect()
+        try:
+            conn.execute("DELETE FROM login_attempts")
+            conn.commit()
+        finally:
+            conn.close()
+
+
+_fails = _FailStore()
 
 
 def fail_key():
-    return (request.remote_addr or "") + "|" + request.headers.get("X-Forwarded-For", "").split(",")[0].strip()
+    from config import TRUSTED_PROXY
+    remote = request.remote_addr or ""
+    if TRUSTED_PROXY:
+        # With a trusted proxy, remote_addr is already set by ProxyFix from
+        # X-Forwarded-For (only the trusted hop). Use it directly.
+        return remote
+    # Without a trusted proxy, X-Forwarded-For is untrusted client input.
+    # Use only the actual connection IP so a forged X-Forwarded-For cannot
+    # spoof 127.0.0.1 or rotate keys to bypass rate limiting.
+    return remote
 
 
 PUBLIC_ENDPOINTS = {"login", "logout", "static", "subject_image", "api_login", "setup"}
@@ -194,6 +265,7 @@ def secure_headers(resp):
     resp.headers.setdefault("X-Frame-Options", "DENY")
     resp.headers.setdefault("Referrer-Policy", "same-origin")
     resp.headers["Cache-Control"] = "no-store"
+    resp.headers["Content-Security-Policy"] = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'"
     return resp
 
 

@@ -151,6 +151,14 @@ MIGRATIONS = [
         hash TEXT PRIMARY KEY
     );
     """,
+    # 10: persistent login rate-limiting table (survives server restarts).
+    """
+    CREATE TABLE login_attempts (
+        key   TEXT PRIMARY KEY,
+        count INTEGER NOT NULL DEFAULT 0,
+        until REAL NOT NULL DEFAULT 0
+    );
+    """,
 ]
 
 

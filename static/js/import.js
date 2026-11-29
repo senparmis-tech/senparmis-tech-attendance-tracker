@@ -57,7 +57,10 @@
   refresh();
   var btn = document.getElementById('saveBtn'), msg = document.getElementById('msg');
   function post(url, body) {
-    return fetch(url, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)})
+    return fetch(url, {method: 'POST', headers: {
+    'Content-Type': 'application/json',
+    'X-CSRF-Token': document.querySelector('meta[name="csrf-token"]').content
+  }, body: JSON.stringify(body)})
       .then(function (r) { return r.json().catch(function () { return {ok: false, error: 'Unexpected reply from the site.'}; }); });
   }
   btn.addEventListener('click', function () {
