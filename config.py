@@ -28,8 +28,7 @@ SECRET_FILE = os.path.join(DATA_DIR, "secret_key.txt")      # made automatically
 MIN_PASSWORD = 8
 OPEN_MODE = False        # On PythonAnywhere, always False to require password sign-in
 # When True, the app is behind a trusted proxy (PythonAnywhere). ProxyFix and secure cookie enforcement activate.
-TRUSTED_PROXY = False
-# Backups: a copy of the workbook is saved here automatically. To keep them in Google Drive,
+TRUSTED_PROXY = os.environ.get("ATTENDANCE_TRUSTED_PROXY", "0").strip() == "1"# Backups: a copy of the workbook is saved here automatically. To keep them in Google Drive,
 # set the environment variable ATTENDANCE_BACKUP_DIR to a folder inside your Google Drive folder.
 BACKUP_DIR = os.environ.get("ATTENDANCE_BACKUP_DIR", "").strip() or os.path.join(DATA_DIR, "backups")
 BACKUP_EVERY_MIN = 10       # at most one timestamped copy per this many minutes of saving
