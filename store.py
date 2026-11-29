@@ -12,6 +12,7 @@ makes it read-only and opens the next one (see lock_period / unlock_period below
 """
 import os
 import re
+import shutil
 import sqlite3
 import threading
 import time
@@ -22,8 +23,8 @@ from werkzeug.security import check_password_hash, generate_password_hash
 
 import db
 from config import (BACKUP_DIR, BACKUP_EVERY_MIN, BACKUP_KEEP, DB_FILE,
-                    DEFAULT_SECTION, MIN_PASSWORD, SAMPLE_STUDENTS,
-                    SAMPLE_SUBJECTS, SUBJECT_IMG_DIR, XLSX)
+                    DEFAULT_SECTION, MIN_PASSWORD, MAX_XLSX,
+                    SAMPLE_STUDENTS, SAMPLE_SUBJECTS, SUBJECT_IMG_DIR, XLSX)
 from helpers import clean_name, clean_sheet_name, norm_code, safe_text, who_is_it
 
 write_lock = threading.RLock()
@@ -537,6 +538,35 @@ def student_stats(sd):
 
 
 # ------------------------------------------------------------ backups
+def _backup_images_dir(tag, stamp):
+    """Return the path to the images directory for a backup with given tag and stamp."""
+    return os.path.join(BACKUP_DIR, f"attendance_{tag}_{stamp}_images")
+
+
+def _copy_subject_images(src_dir, dst_dir):
+    """Copy all subject images from src_dir to dst_dir."""
+    if not os.path.isdir(src_dir):
+        return
+    os.makedirs(dst_dir, exist_ok=True)
+    try:
+        for f in os.listdir(src_dir):
+            low = f.lower()
+            if any(low.endswith(ext) for ext in (".jpg", ".jpeg", ".png", ".webp", ".gif")):
+                shutil.copy2(os.path.join(src_dir, f), os.path.join(dst_dir, f))
+    except OSError:
+        pass
+
+
+def _remove_backup_images_dir(tag, stamp):
+    """Remove the images directory for a backup with given tag and stamp."""
+    img_dir = _backup_images_dir(tag, stamp)
+    if os.path.isdir(img_dir):
+        try:
+            shutil.rmtree(img_dir)
+        except OSError:
+            pass
+
+
 def backup_workbook(tag, min_gap_min=0):
     """Save a timestamped copy of the database in the backups folder. Never blocks the action."""
     try:
@@ -549,10 +579,19 @@ def backup_workbook(tag, min_gap_min=0):
             if time.time() - os.path.getmtime(os.path.join(BACKUP_DIR, mine[-1])) < min_gap_min * 60:
                 return
         stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-        _copy_db(os.path.join(BACKUP_DIR, f"{prefix}{stamp}.db"))
+        db_path = os.path.join(BACKUP_DIR, f"{prefix}{stamp}.db")
+        _copy_db(db_path)
+        # Also copy subject images
+        _copy_subject_images(SUBJECT_IMG_DIR, _backup_images_dir(tag, stamp))
+        # Clean up old backups (both .db files and their _images folders)
         mine = sorted(f for f in os.listdir(BACKUP_DIR) if f.startswith(prefix) and f.endswith(".db"))
         for old in mine[:-BACKUP_KEEP.get(tag, 30)]:
-            os.remove(os.path.join(BACKUP_DIR, old))
+            old_path = os.path.join(BACKUP_DIR, old)
+            os.remove(old_path)
+            # Also remove corresponding _images folder
+            m = re.match(r"^attendance_(.+)_(\d{8}_\d{6})\.db$", old)
+            if m:
+                _remove_backup_images_dir(m.group(1), m.group(2))
     except (OSError, sqlite3.Error):
         pass
 
@@ -562,6 +601,8 @@ def backup_latest():
     try:
         os.makedirs(BACKUP_DIR, exist_ok=True)
         _copy_db(os.path.join(BACKUP_DIR, "attendance_LATEST.db"))
+        # Also copy subject images for LATEST
+        _copy_subject_images(SUBJECT_IMG_DIR, os.path.join(BACKUP_DIR, "attendance_LATEST_images"))
     except (OSError, sqlite3.Error):
         pass
 
@@ -621,7 +662,11 @@ def list_backups():
 
 
 def restore_backup(filename):
-    """Restore a snapshot from the backups folder (saves a safety backup of the current database first)."""
+    """Restore a snapshot from the backups folder (saves a safety backup of the current database first).
+
+    The database is restored from the snapshot, then subject images that were attached
+    to subjects restored from it are copied back from the snapshot's image folder.
+    """
     safe_fn = os.path.basename(filename or "")
     if not safe_fn.endswith(".db") or safe_fn == "attendance_LATEST.db":
         raise ValueError("Invalid backup file.")
@@ -642,15 +687,104 @@ def restore_backup(filename):
             db.migrate(conn)
         finally:
             conn.close()
+        _restore_subject_images(src_path)
         backup_latest()
+
+
+def _restore_subject_images(src_db_path):
+    """Copy subject image files that belong to subjects restored from ``src_db_path``.
+
+    The database is restored from the snapshot, but the image folder lives outside the
+    SQLite file. After restoring the database, look at the subjects present in the
+    restored database and copy their images back from the source backup's image folder.
+    """
+    # Determine the backup tag from the path
+    m = re.match(r"^attendance_(.+)_(\d{8}_\d{6})\.db$", os.path.basename(src_db_path))
+    tag = m.group(1) if m else None
+    stamp = m.group(2) if m else None
+
+    src_conn = sqlite3.connect(src_db_path)
+    try:
+        src_subjects = [r[0] for r in src_conn.execute(
+            "SELECT name FROM subjects ORDER BY position, id").fetchall()]
+    finally:
+        src_conn.close()
+    if not src_subjects:
+        return
+    img_dir = SUBJECT_IMG_DIR
+    if not os.path.isdir(img_dir):
+        return
+    # Check if backup images folder exists
+    if tag and stamp:
+        backup_img_dir = _backup_images_dir(tag, stamp)
+        if not os.path.isdir(backup_img_dir):
+            return
+    else:
+        return
+
+    # Iterate over the backup image directory (the current main dir may have had
+    # its images deleted already, so we look at the backup instead).
+    try:
+        backup_files = sorted(os.listdir(backup_img_dir))
+    except OSError:
+        return
+
+    for sub in src_subjects:
+        stem = _img_stem(sub)
+        for f in backup_files:
+            low = f.lower()
+            if not any(low.endswith(ext) for ext in (".jpg", ".jpeg", ".png", ".webp", ".gif")):
+                continue
+            base = f[: f.lower().rfind(".")]
+            if base == stem or base.startswith(stem + "_"):
+                src_img_path = os.path.join(backup_img_dir, f)
+                dst_img_path = os.path.join(img_dir, f)
+                try:
+                    shutil.copy2(src_img_path, dst_img_path)
+                except OSError:
+                    pass
+                break  # Found image for this subject, move to next subject
+            # Continue checking other files for this subject
+
+
+def _copy_subject_images_for_subject(subject, src_dir, dst_dir):
+    """Copy the image(s) belonging to ``subject`` from ``src_dir`` into ``dst_dir``.
+
+    Handles both legacy names (``{stem}{ext}``) and UUID names (``{stem}_{uuid}{ext}``).
+    """
+    stem = _img_stem(subject)
+    if not os.path.isdir(src_dir):
+        return False
+    copied = False
+    for f in sorted(os.listdir(src_dir)):
+        low = f.lower()
+        for ext in (".jpg", ".jpeg", ".png", ".webp", ".gif"):
+            if low.endswith(ext):
+                base = f[: -len(ext)]
+                if base == stem or (base.startswith(stem + "_") and len(base) > len(stem) + 1):
+                    dst_name = f if not base.startswith(stem + "_") else base.replace(stem, _img_stem(subject), 1)
+                    if os.path.isfile(os.path.join(dst_dir, dst_name)):
+                        continue
+                    try:
+                        shutil.copy2(os.path.join(src_dir, f), os.path.join(dst_dir, dst_name))
+                        copied = True
+                    except OSError:
+                        pass
+                    break
+    return copied
 
 
 def reimport_from_excel():
     """Import subjects/students/marks from attendance_records.xlsx if missing in the database."""
     if not os.path.isfile(XLSX):
         raise ValueError("No attendance_records.xlsx file was found on the server.")
+    if os.path.getsize(XLSX) > MAX_XLSX:  # reject oversized archives before parsing
+        raise ValueError("The attendance_records.xlsx file is too large to be imported.")
     from excel_io import read_workbook
-    excel_data = read_workbook(XLSX)
+    try:
+        excel_data = read_workbook(XLSX)
+    except Exception as err:
+        raise ValueError(f"Could not read the Excel workbook: {err}")
 
     def run(conn):
         restored = []
@@ -846,12 +980,22 @@ def _img_stem(subject):
 
 
 def get_subject_image_file(subject):
+    """Return the image filename for a subject, or None.
+
+    Handles both legacy names (``{stem}{ext}``) and new UUID names
+    (``{stem}_{uuid}{ext}``) so images uploaded before the change still display.
+    """
     if not os.path.exists(SUBJECT_IMG_DIR):
         return None
-    for ext in (".jpg", ".jpeg", ".png", ".webp", ".gif"):
-        fn = f"{_img_stem(subject)}{ext}"
-        if os.path.isfile(os.path.join(SUBJECT_IMG_DIR, fn)):
-            return fn
+    stem = _img_stem(subject)
+    for f in sorted(os.listdir(SUBJECT_IMG_DIR)):
+        low = f.lower()
+        for ext in (".jpg", ".jpeg", ".png", ".webp", ".gif"):
+            if low.endswith(ext):
+                base = f[: -len(ext)]
+                # Legacy: stem exactly.  New: stem_<hex>.
+                if base == stem or (base.startswith(stem + "_") and len(base) > len(stem) + 1):
+                    return f
     return None
 
 
@@ -861,13 +1005,52 @@ def subject_image_url(subject):
 
 
 def remove_subject_image(subject):
+    """Delete every image file belonging to ``subject`` (legacy and UUID names)."""
     if not os.path.exists(SUBJECT_IMG_DIR):
         return
-    for ext in (".jpg", ".jpeg", ".png", ".webp", ".gif"):
-        p = os.path.join(SUBJECT_IMG_DIR, f"{_img_stem(subject)}{ext}")
-        if os.path.isfile(p):
+    stem = _img_stem(subject)
+    try:
+        entries = os.listdir(SUBJECT_IMG_DIR)
+    except OSError:
+        return
+    for f in entries:
+        low = f.lower()
+        if not any(low.endswith(ext) for ext in (".jpg", ".jpeg", ".png", ".webp", ".gif")):
+            continue
+        base = f[: f.lower().rfind(".")]
+        if base == stem or base.startswith(stem + "_"):
             try:
-                os.remove(p)
+                os.remove(os.path.join(SUBJECT_IMG_DIR, f))
+            except OSError:
+                pass
+
+
+def rename_subject_image(old_name, new_name):
+    """Rename any image file belonging to ``old_name`` so it belongs to ``new_name``."""
+    if not os.path.exists(SUBJECT_IMG_DIR):
+        return
+    old_stem = _img_stem(old_name)
+    new_stem = _img_stem(new_name)
+    try:
+        entries = os.listdir(SUBJECT_IMG_DIR)
+    except OSError:
+        return
+    for f in entries:
+        low = f.lower()
+        if not any(low.endswith(ext) for ext in (".jpg", ".jpeg", ".png", ".webp", ".gif")):
+            continue
+        base = f[: f.lower().rfind(".")]
+        ext = f[f.lower().rfind("."):]
+        if base == old_stem:
+            new_f = f"{new_stem}{ext}"
+            try:
+                os.rename(os.path.join(SUBJECT_IMG_DIR, f), os.path.join(SUBJECT_IMG_DIR, new_f))
+            except OSError:
+                pass
+        elif base.startswith(old_stem + "_"):
+            new_f = f"{new_stem}_{base[len(old_stem)+1:]}{ext}"
+            try:
+                os.rename(os.path.join(SUBJECT_IMG_DIR, f), os.path.join(SUBJECT_IMG_DIR, new_f))
             except OSError:
                 pass
 
@@ -1030,6 +1213,30 @@ def rename_section(subject, old_name, new_name):
         if conflict:
             raise ValueError(f"Section '{new_label}' already exists in {subject}.")
         conn.execute("UPDATE sections SET name = ? WHERE id = ?", (new_label, sec_id))
+        return new_label
+    return mutate(run)
+
+
+def rename_subject(subject, old_name, new_name):
+    new_label = clean_sheet_name(new_name)
+    if not new_label:
+        raise ValueError("Please enter a valid subject name.")
+
+    def run(conn):
+        tid, is_adm, _mon = _current_teacher_filter()
+        if _mon is not None:
+            raise ValueError("Section monitors cannot rename subjects.")
+        srow = conn.execute("SELECT id, teacher_id FROM subjects WHERE name = ?", (old_name,)).fetchone()
+        if not srow:
+            raise ValueError("That subject was not found.")
+        if not is_adm and tid is not None and srow["teacher_id"] != tid:
+            raise ValueError("You do not have permission to modify that subject.")
+        conflict = conn.execute(
+            "SELECT id FROM subjects WHERE name = ? COLLATE NOCASE AND id != ?",
+            (new_label, srow["id"])).fetchone()
+        if conflict:
+            raise ValueError(f"Subject '{new_label}' already exists.")
+        conn.execute("UPDATE subjects SET name = ? WHERE id = ?", (new_label, srow["id"]))
         return new_label
     return mutate(run)
 

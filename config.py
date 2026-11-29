@@ -37,6 +37,7 @@ BACKUP_KEEP = {"auto": 60, "before_delete_date": 30, "before_delete_subject": 30
 MEET_PRESENT_PCT = 0.75     # present if the student was in the call at least this share of the meeting
 MEET_ALIAS_FILE = os.path.join(DATA_DIR, "meet_aliases.json")   # remembers "Meet name -> class-list name"
 MAX_CSV = 1024 * 1024
+MAX_XLSX = 25 * 1024 * 1024
 LOG_FILE = os.path.join(DATA_DIR, "changes_log.jsonl")     # the "Changes log" page reads this file
 LOG_MAX_SHOWN = 500
 MAX_UPLOAD = 12 * 1024 * 1024

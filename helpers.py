@@ -10,6 +10,34 @@ from flask import request
 
 from config import CODES, LOG_FILE, LOG_MAX_SHOWN
 
+# ------------------------------------------------------------ image signature checks
+# Real magic bytes, so a renamed file cannot pretend to be a picture the AI will read.
+
+def image_kind(raw):
+    """Guess the real image type from the first bytes of ``raw``.
+
+    Returns "jpeg", "png", "webp", "gif" or "" when the signature is not recognised.
+    """
+    if raw[:3] == b"\xff\xd8\xff":
+        return "jpeg"
+    if raw[:8] == b"\x89PNG\r\n\x1a\n":
+        return "png"
+    if raw[:6] in (b"GIF87a", b"GIF89a"):
+        return "gif"
+    if raw[:4] == b"RIFF" and raw[8:12] == b"WEBP":
+        return "webp"
+    return ""
+
+
+def image_ok_for(raw, ext):
+    """True when the file's magic bytes match the extension it claimed (e.g. ".png")."""
+    kind = image_kind(raw)
+    if not kind:
+        return False
+    wanted = {"jpeg": ".jpg", "png": ".png", "webp": ".webp", "gif": ".gif"}[kind]
+    return ext == wanted
+
+
 # ------------------------------------------------------------ small helpers
 def clean_name(s):
     return re.sub(r"\s+", " ", (s or "").strip())

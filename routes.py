@@ -5,8 +5,9 @@ import base64
 import io
 import os
 import re
-import subprocess
 import sys
+import uuid
+import subprocess
 from datetime import date, datetime, timedelta
 
 from flask import flash, g, jsonify, redirect, render_template, request, send_file, url_for
@@ -15,6 +16,7 @@ from ai_scan import AIError, call_ai, get_api_key, normalize_scan, provider_of
 from config import (API_KEY_FILE, DB_FILE, LOG_FILE, LOW_RATE, MAX_CSV,
                     MAX_IMAGES, MAX_UPLOAD, MEET_PRESENT_PCT, SUBJECT_IMG_DIR,
                     XLSX)
+from helpers import image_kind, image_ok_for
 from excel_io import build_workbook
 from store import (FileLocked, add_grade_item, add_section, add_students,
                    add_subject, apply_marks, archive_subject, backup_workbook, delete_date,
@@ -22,8 +24,8 @@ from store import (FileLocked, add_grade_item, add_section, add_students,
                    ensure_db, get_subject_image_file, is_subject_archived, list_archived_subjects,
                    list_backups, list_periods,
                    load_data, load_grades, load_period_data, reimport_from_excel,
-                   remove_student, remove_subject_image, rename_section,
-                   restore_backup, save_grade_scores, save_grade_weights,
+                   remove_student, remove_subject_image, rename_section, rename_subject,
+                   rename_subject_image, restore_backup, save_grade_scores, save_grade_weights,
                    SEMESTER_NAMES, TERM_NAMES,
                    set_weights_lock, student_stats, subject_image_url,
                    unarchive_subject, update_student_profile)
@@ -295,7 +297,10 @@ def api_scan():
         raw = f.read(MAX_UPLOAD + 1)
         if not raw or len(raw) > MAX_UPLOAD:
             return jsonify(ok=False, error="One of the photos is empty or too large."), 400
-        media = f.mimetype if f.mimetype in ("image/jpeg", "image/png", "image/webp", "image/gif") else "image/jpeg"
+        kind = image_kind(raw)
+        if not kind:
+            return jsonify(ok=False, error=f"'{f.filename}' is not a real JPG, PNG, WebP or GIF image."), 400
+        media = {"jpeg": "image/jpeg", "png": "image/png", "webp": "image/webp", "gif": "image/gif"}[kind]
         images.append((base64.b64encode(raw).decode("ascii"), media))
     _, _, sd = pick_section(data[subject])
     roster = [s["name"] for s in sd["students"]]
@@ -446,7 +451,7 @@ def import_meet():
         flash("Choose the Meet CSV file first.", "err")
         return redirect(url_for("scan", subject=subject, section=section))
     if len(raw) > MAX_CSV:
-        flash("That file is too big to be a Meet attendance list.", "err")
+        flash("That file is too big to be a Meet attendance list. Please keep Meet exports under 1 MB.", "err")
         return redirect(url_for("scan", subject=subject, section=section))
     try:
         meet = parse_meet_csv(raw)
@@ -773,6 +778,23 @@ def subjects_delete():
     return redirect(url_for("students"))
 
 
+@app.route("/subjects/rename", methods=["POST"])
+def subjects_rename():
+    old_name = request.form.get("old_name", "").strip()
+    new_name = clean_sheet_name(request.form.get("new_name", ""))
+    subject = request.form.get("subject", "").strip()
+    try:
+        rename_subject(old_name, old_name, new_name)
+        rename_subject_image(old_name, new_name)
+        log_change("Subject renamed", old_name, f"Renamed to '{new_name}'")
+        flash(f"Renamed subject '{old_name}' to '{new_name}'.", "ok")
+    except ValueError as err:
+        flash(str(err), "err")
+    return redirect(url_for("students", subject=new_name or old_name))
+
+
+
+
 @app.route("/subjects/upload_image", methods=["POST"])
 def subjects_upload_image():
     subject = request.form.get("subject", "").strip()
@@ -787,12 +809,25 @@ def subjects_upload_image():
     if ext not in (".jpg", ".jpeg", ".png", ".webp", ".gif"):
         flash("Supported formats: JPG, PNG, WebP, GIF.", "err")
         return redirect(url_for("students", subject=subject))
+    raw = f.read(MAX_UPLOAD + 1)
+    if not raw:
+        flash("That image is empty.", "err")
+        return redirect(url_for("students", subject=subject))
+    if len(raw) > MAX_UPLOAD:
+        flash("That image is too large (12 MB limit).", "err")
+        return redirect(url_for("students", subject=subject))
+    if not image_ok_for(raw, ext):
+        flash("The file's contents do not match its extension — please upload a real JPG, PNG, WebP or GIF.", "err")
+        return redirect(url_for("students", subject=subject))
     os.makedirs(SUBJECT_IMG_DIR, exist_ok=True)
     remove_subject_image(subject)
     safe = re.sub(r'[^a-zA-Z0-9_\-]', '_', clean_sheet_name(subject).lower())
-    target = os.path.join(SUBJECT_IMG_DIR, f"{safe}{ext}")
-    f.save(target)
-    log_change("Subject image uploaded", subject, f"Updated image: {safe}{ext}")
+    ext = {"jpeg": ".jpg", "png": ".png", "webp": ".webp", "gif": ".gif"}[image_kind(raw)]
+    filename = f"{safe}_{uuid.uuid4().hex[:10]}{ext}"
+    target = os.path.join(SUBJECT_IMG_DIR, filename)
+    with open(target, "wb") as out:
+        out.write(raw)
+    log_change("Subject image uploaded", subject, f"Updated image: {filename}")
     flash(f"Custom picture updated for {subject}!", "ok")
     return redirect(url_for("students", subject=subject))
 
