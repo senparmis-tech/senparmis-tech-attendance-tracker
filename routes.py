@@ -260,11 +260,6 @@ def api_save():
     return jsonify(ok=True, saved=res["saved"])
 
 
-@app.errorhandler(413)
-def too_big(_e):
-    return jsonify(ok=False, error="That photo is too large. Try a smaller one."), 413
-
-
 @app.route("/scan")
 def scan():
     data = load_data()
@@ -749,8 +744,11 @@ def subjects_archive():
         archive_subject(name, note)
         log_change("Subject archived", name, f"Subject marked as completed/archived. {note}" if note else "Subject marked as completed/archived")
         flash(f"Archived subject '{name}'. It is now read-only and preserved in historical records.", "ok")
-    except Exception as err:
+    except ValueError as err:            # intentional, friendly validation message
         flash(str(err), "err")
+    except Exception:                    # unexpected: log details, tell the user nothing specific
+        app.logger.exception("Could not archive subject %r", name)
+        flash("Something went wrong and the subject was not archived. The problem has been logged.", "err")
     return redirect(url_for("students"))
 
 
@@ -761,8 +759,11 @@ def subjects_unarchive():
         unarchive_subject(name)
         log_change("Subject restored", name, "Subject restored to active")
         flash(f"Restored subject '{name}' to active status.", "ok")
-    except Exception as err:
+    except ValueError as err:            # intentional, friendly validation message
         flash(str(err), "err")
+    except Exception:
+        app.logger.exception("Could not unarchive subject %r", name)
+        flash("Something went wrong and the subject was not restored. The problem has been logged.", "err")
     return redirect(url_for("students", subject=name))
 
 
@@ -773,8 +774,11 @@ def subjects_delete():
         delete_subject(name)
         log_change("Subject deleted", name, "Subject and records removed")
         flash(f"Deleted subject '{name}'.", "ok")
-    except Exception as err:
+    except ValueError as err:            # intentional, friendly validation message
         flash(str(err), "err")
+    except Exception:
+        app.logger.exception("Could not delete subject %r", name)
+        flash("Something went wrong and the subject was not deleted. The problem has been logged.", "err")
     return redirect(url_for("students"))
 
 

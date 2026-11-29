@@ -10,6 +10,7 @@ Terms: every section has one OPEN term (e.g. "1st Sem - Prelim") that new dates 
 ``load_data()`` and ``load_grades()`` show that open term unless another term is asked for. Locking a term
 makes it read-only and opens the next one (see lock_period / unlock_period below).
 """
+import logging
 import os
 import re
 import shutil
@@ -783,8 +784,12 @@ def reimport_from_excel():
     from excel_io import read_workbook
     try:
         excel_data = read_workbook(XLSX)
-    except Exception as err:
-        raise ValueError(f"Could not read the Excel workbook: {err}")
+    except Exception:
+        # The raw error (parser internals, absolute paths) stays in the server log; the
+        # user gets a sentence they can act on.
+        logging.getLogger(__name__).exception("Could not read the Excel workbook at %s", XLSX)
+        raise ValueError("Could not read the Excel workbook. It may be corrupt, protected, "
+                         "or not a real .xlsx file.")
 
     def run(conn):
         restored = []

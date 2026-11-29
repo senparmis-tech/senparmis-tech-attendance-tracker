@@ -23,11 +23,12 @@ import lookup  # registers the student lookup page
 import grade_roll  # registers the score roll call page and its save endpoints
 import period_routes  # registers the Terms page (lock a term, look back, print, download)
 import api_mobile  # registers the archive/restore JSON endpoints used by the Android app
+import errors  # registers friendly HTML/JSON handlers for 403, 404, 405, 413 and 500
 from config import DB_FILE, HOST, START_PORT
 from store import ensure_db
 from web import app
 
-__all__ = ["app", "auth", "routes", "lookup", "grade_roll", "period_routes", "api_mobile"]
+__all__ = ["app", "auth", "routes", "lookup", "grade_roll", "period_routes", "api_mobile", "errors"]
 
 # ---------------------------------------------------------------------- main
 def free_port(start):
