@@ -3,109 +3,150 @@
 {% block body %}
 <div class="portal-wrap">
   <div class="portal-grid">
-    <!-- Left Column: Academic Institution Context & Role Guide -->
-    <div class="portal-banner">
-      <div class="portal-logo-wrap">
-        <img class="portal-logo-img" src="{{ url_for('static', filename='img/eclaro_eagle.jpg') }}" alt="Eclaro Academy Crest">
-        <div class="portal-brand-block">
-          <h2>Eclaro Academy</h2>
-          <span>College Department · Academic Portal</span>
+    <section class="portal-banner" aria-labelledby="portal-intro-title">
+      <div class="portal-brand-lockup">
+        <img class="portal-logo-img" src="{{ url_for('static', filename='img/eclaro_eagle.jpg') }}" alt="Eclaro Academy Soaring Eagles crest">
+        <div class="portal-brand-copy">
+          <p class="portal-brand-name">Eclaro Academy</p>
+          <p class="portal-brand-subtitle">College Department</p>
         </div>
       </div>
 
-      <div class="portal-motto-tag">
-        <svg class="lucide" viewBox="0 0 24 24" width="13" height="13" fill="none"><path d="M12 2v20"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
-        <span>Academic Records. Organized and Accessible.</span>
-      </div>
-
-      <h1 class="portal-title">Senparmis Tech Attendance Tracker</h1>
-      <p class="portal-desc">
-        Centralized academic management software for attendance roll call, Philippine grading scale records (1.00–5.00), and institutional section monitoring for Eclaro Academy.
-      </p>
-
-      <div class="portal-guide-list">
-        <div class="portal-guide-item">
-          <div class="portal-guide-title">
-            <svg class="lucide" viewBox="0 0 24 24" width="14" height="14" fill="none" style="margin-right:4px"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg>
-            Faculty &amp; Instructors
-          </div>
-          <div class="portal-guide-body">Sign in with your faculty username to record daily attendance, enter student grades, and manage terms.</div>
-        </div>
-        <div class="portal-guide-item monitor">
-          <div class="portal-guide-title">
-            <svg class="lucide" viewBox="0 0 24 24" width="14" height="14" fill="none" style="margin-right:4px"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>
-            Section Attendance Monitors
-          </div>
-          <div class="portal-guide-body">Sign in with your assigned monitor account for touch-friendly roll call and roster tracking for your class section.</div>
-        </div>
-        <div class="portal-guide-item student">
-          <div class="portal-guide-title">
-            <svg class="lucide" viewBox="0 0 24 24" width="14" height="14" fill="none" style="margin-right:4px"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
-            Students (Read-Only Access)
-          </div>
-          <div class="portal-guide-body">Leave the username field empty and enter the student access key to inspect your individual attendance rate and history.</div>
-        </div>
-      </div>
-
-      <div class="portal-meta">
-        <div><strong>Institution:</strong> Eclaro Academy · Computer Science &amp; IT Programs</div>
-        <div><strong>Software Developer:</strong> Senparmis Tech</div>
-      </div>
-    </div>
-
-    <!-- Right Column: Institutional Sign-In Form -->
-    <div class="portal-card">
-      <div class="portal-card-header">
-        <h2 class="portal-card-title">Academic Sign In</h2>
-        <p class="portal-card-subtitle">
-          {% if has_teachers %}
-          Enter your faculty or monitor credentials, or enter student key below.
-          {% else %}
-          Enter your instructor or student password to access the workspace.
-          {% endif %}
+      <div class="portal-intro">
+        <p class="portal-kicker">ACADEMIC PORTAL</p>
+        <h1 class="portal-title" id="portal-intro-title">Senparmis Tech Attendance Tracker</h1>
+        <p class="portal-desc">
+          A central place to manage class attendance, academic records, and section monitoring.
         </p>
       </div>
 
+      <section class="portal-access" aria-labelledby="portal-access-title">
+        <h2 class="portal-access-heading" id="portal-access-title">Portal access</h2>
+        <ul class="portal-guide-list">
+          <li class="portal-guide-item">
+            <span class="portal-guide-icon" aria-hidden="true">
+              <svg class="lucide" viewBox="0 0 24 24" width="18" height="18" fill="none">
+                <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/>
+                <circle cx="9" cy="7" r="4"/>
+                <path d="M20 8v6M17 11h6"/>
+              </svg>
+            </span>
+            <span class="portal-guide-copy">
+              <strong>Faculty &amp; instructors</strong>
+              <span>Record attendance, manage grades, and maintain academic terms.</span>
+            </span>
+          </li>
+          <li class="portal-guide-item">
+            <span class="portal-guide-icon" aria-hidden="true">
+              <svg class="lucide" viewBox="0 0 24 24" width="18" height="18" fill="none">
+                <circle cx="12" cy="12" r="9"/>
+                <path d="M12 7v5l3 2"/>
+              </svg>
+            </span>
+            <span class="portal-guide-copy">
+              <strong>Section attendance monitors</strong>
+              <span>Take class roll calls and track your assigned section roster.</span>
+            </span>
+          </li>
+          <li class="portal-guide-item">
+            <span class="portal-guide-icon" aria-hidden="true">
+              <svg class="lucide" viewBox="0 0 24 24" width="18" height="18" fill="none">
+                <path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v17H6.5A2.5 2.5 0 0 0 4 22z"/>
+                <path d="M4 5.5v14A2.5 2.5 0 0 1 6.5 17H20"/>
+              </svg>
+            </span>
+            <span class="portal-guide-copy">
+              <strong>Students</strong>
+              <span>View your individual attendance rate and academic history.</span>
+            </span>
+          </li>
+        </ul>
+      </section>
+
+      <div class="portal-meta">
+        <span>Institution</span>
+        <strong>Eclaro Academy · Computer Science &amp; IT Programs</strong>
+        <span>Developed by Senparmis Tech</span>
+      </div>
+    </section>
+
+    <section class="portal-card" aria-labelledby="portal-signin-title">
+      <header class="portal-card-header">
+        <p class="portal-kicker portal-card-kicker">ACCOUNT ACCESS</p>
+        <h2 class="portal-card-title" id="portal-signin-title">Sign in</h2>
+        <p class="portal-card-subtitle">
+          {% if has_teachers %}
+          Use your faculty or monitor account, or enter your student access key.
+          {% else %}
+          Enter your instructor or student password to continue.
+          {% endif %}
+        </p>
+      </header>
+
       {% if error %}
-      <div class="flash err" role="alert" style="margin-bottom: 16px;">
-        <svg class="lucide" viewBox="0 0 24 24" width="16" height="16" fill="none"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+      <div class="flash err portal-error" role="alert">
+        <svg class="lucide" viewBox="0 0 24 24" width="16" height="16" fill="none">
+          <circle cx="12" cy="12" r="10"/>
+          <line x1="12" y1="8" x2="12" y2="12"/>
+          <line x1="12" y1="16" x2="12.01" y2="16"/>
+        </svg>
         <span>{{ error }}</span>
       </div>
       {% endif %}
 
-      <form method="post" action="{{ url_for('login') }}">
+      <form class="portal-form" method="post" action="{{ url_for('login') }}">
         <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+
         <div class="portal-field">
           <label for="username">Username / Account ID</label>
-          <input type="text" id="username" name="username" value="{{ username or '' }}" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="Faculty username (leave blank if you are a student)" aria-describedby="username-help">
-          <div class="portal-hint" id="username-help">Students: leave this blank and enter your student access key.</div>
+          <input
+            type="text"
+            id="username"
+            name="username"
+            value="{{ username or '' }}"
+            autocomplete="username"
+            autocapitalize="none"
+            spellcheck="false"
+            placeholder="Enter your faculty username"
+            aria-describedby="username-help">
+          <p class="portal-hint" id="username-help">Students: leave this blank and enter your student access key below.</p>
         </div>
 
         <div class="portal-field">
           <label for="password">Password or Student Key</label>
           <div class="portal-password-wrap">
-            <input type="password" id="password" name="password" autocomplete="current-password" placeholder="Enter your password or access key" required>
+            <input
+              type="password"
+              id="password"
+              name="password"
+              autocomplete="current-password"
+              placeholder="Enter your password or access key"
+              required>
             <button class="portal-password-toggle" type="button" id="passwordToggle" aria-label="Show password" aria-pressed="false">Show</button>
           </div>
         </div>
 
-        <button class="btn primary" type="submit" style="width:100%;margin-top:8px;min-height:44px;font-size:14.5px;font-weight:700">
-          <svg class="lucide" viewBox="0 0 24 24" width="16" height="16" fill="none"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><polyline points="10 17 15 12 10 7"/><line x1="15" y1="12" x2="3" y2="12"/></svg>
-          <span>Sign In to Portal</span>
+        <button class="btn primary portal-submit" type="submit">
+          <svg class="lucide" viewBox="0 0 24 24" width="17" height="17" fill="none" aria-hidden="true">
+            <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/>
+            <polyline points="10 17 15 12 10 7"/>
+            <line x1="15" y1="12" x2="3" y2="12"/>
+          </svg>
+          <span>Sign in to portal</span>
         </button>
       </form>
 
-      <div style="margin-top:20px;padding-top:16px;border-top:1px solid var(--line);text-align:center">
-        <span class="muted" style="font-size:11.5px">Protected by Role-Based Access Control (RBAC) &amp; Session Encryption.</span>
-      </div>
-    </div>
+      <p class="portal-support-note">Students use their access key. Faculty and monitors use their assigned account credentials.</p>
+    </section>
   </div>
 </div>
+
 <script>
   (() => {
     const input = document.getElementById('password');
     const toggle = document.getElementById('passwordToggle');
     if (!input || !toggle) return;
+
     toggle.addEventListener('click', () => {
       const reveal = input.type === 'password';
       input.type = reveal ? 'text' : 'password';
