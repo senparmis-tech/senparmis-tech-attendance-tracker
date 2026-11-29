@@ -5,6 +5,20 @@ body { --sw: 281mm; --dc: calc((var(--sw) - 85mm) / 25); margin: 0; background: 
 .bar label { display: inline-block; margin: 4px 10px 4px 0; }
 .bar input { padding: 6px 8px; border: 1px solid #b9c2d3; border-radius: 6px; font-size: 14px; }
 .bar button { padding: 8px 16px; border: 0; border-radius: 8px; background: #2f5fb3; color: #fff; font-size: 15px; cursor: pointer; }
+.bar button:disabled { opacity: .4; cursor: default; }
+.bar select { padding: 6px 8px; border: 1px solid #b9c2d3; border-radius: 6px; font-size: 14px; }
+.print-controls { margin-top: 12px; padding-top: 10px; border-top: 1px solid #d8dee8; }
+.print-order-toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.print-order-toolbar label { margin: 0; }
+.print-order-toolbar button { padding: 7px 14px; }
+.print-order-help { margin: 5px 0 8px; }
+.print-roster { list-style: none; margin: 0; padding: 0; display: grid; gap: 5px; }
+.roster-item { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 6px 8px; background: #f7f9fc; border: 1px solid #d7deea; border-radius: 7px; cursor: grab; }
+.roster-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.roster-sex { min-width: 100px; max-width: 120px; }
+.roster-move-buttons { display: flex; gap: 5px; flex: 0 0 auto; }
+.roster-move-buttons button { width: 36px; min-height: 34px; padding: 4px; font-size: 18px; line-height: 1; touch-action: manipulation; }
+.roster-group-heading { margin-top: 5px; padding: 5px 8px; font-weight: 700; background: #e7edf5; border-radius: 5px; }
 .bar .subj a { margin-right: 10px; }
 .bar .subj a.on { font-weight: bold; text-decoration: none; color: #111; }
 .warn { margin-top: 8px; padding: 8px 10px; background: #fff4d6; border: 1px solid #f0cf7a; border-radius: 8px; }
@@ -48,8 +62,10 @@ td.tot { font-size: 9pt; font-weight: bold; }
 .totn { display: none; }
 body.showtotals .totn { display: inline; }
 .legend { margin-top: 2mm; font-size: 7.5pt; color: #333; }
+tr.group-heading td { height: 5mm; padding: 1mm 1.5mm; text-align: left; font-size: 8pt; font-weight: bold; background: #dce7f2; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+tr.group-heading { page-break-after: avoid; }
 @media print {
   body { background: #fff; }
-  .bar { display: none; }
+  .bar, .print-controls { display: none !important; }
   .sheet { margin: 0; box-shadow: none; width: auto; }
 }

@@ -24,6 +24,20 @@
   {% if unmarked %}<div class="warn"><b>Check before printing:</b> some cells have no mark, and the teacher's sheet reads a blank as <b>present</b>.
     {% for u in unmarked %}<span style="white-space:nowrap">{{ u.label }}: {{ u.n }}{{ ',' if not loop.last }}</span> {% endfor %}</div>{% endif %}
   {% if extra_l or extra_e %}<div class="note">{% if extra_l %}{{ extra_l }} late mark(s) print as blank (present). {% endif %}{% if extra_e %}{{ extra_e }} excused mark(s) print as E. {% endif %}</div>{% endif %}
+  <section class="print-controls" aria-labelledby="printOrderTitle">
+    <div class="print-order-toolbar">
+      <label for="inSort"><b id="printOrderTitle">Final list order</b></label>
+      <select id="inSort">
+        <option value="az">A–Z by surname</option>
+        <option value="za">Z–A by surname</option>
+        <option value="gender">Boys then Girls</option>
+        <option value="manual">Manual arrangement</option>
+      </select>
+      <button type="button" id="resetOrder" title="Restore A–Z order without clearing Boy/Girl marks">Reset</button>
+    </div>
+    <p class="note print-order-help">Mark each student as Boy or Girl for grouped printing. Unmarked students remain included. Use the arrows to arrange the list on phones, or drag rows on supported devices. These settings are saved only in this browser for this subject and section.</p>
+    <ol id="manualList" class="print-roster" aria-label="Final student print order"></ol>
+  </section>
   <div class="note">Tip: pick the paper above first. In the print window the paper and landscape are already set; keep margins <b>Default</b> and turn on <b>Background graphics</b> so the blue shows. To make a PDF, choose <b>Save as PDF</b> as the printer.</div>
 </div>
 {% for pg in pages %}
@@ -41,7 +55,7 @@
         {% for c in pg.cols %}<th class="topic" title="{{ c.topic }}"><div class="tc"><span class="fit">{{ c.topic }}</span></div></th>{% endfor %}{% for i in range(pg.pad) %}<th class="topic{{ ' padtot' if i < 2 }}"></th>{% endfor %}</tr>
     </thead>
     <tbody>
-    {% for r in pg.rows %}<tr><td class="nn">{{ r.n }}</td><td class="nm">{{ r.name }}</td><td class="stripe"></td>
+    {% for r in pg.rows %}<tr{% if r.key is defined %} data-student-key="{{ r.key }}"{% endif %}><td class="nn">{{ r.n }}</td><td class="nm">{{ r.name }}</td><td class="stripe"></td>
       {% for m in r.marks %}<td>{{ m }}</td>{% endfor %}<td class="tot">{{ r.total }}</td><td class="tot">{{ r.rec }}</td>{% for i in range(pg.pad) %}<td class="{{ 'padtot' if i < 2 }}"></td>{% endfor %}</tr>{% endfor %}
     </tbody>
   </table>
@@ -50,6 +64,9 @@
 {% endfor %}
 {% if not pages %}<div class="bar">No students or days recorded yet.</div>{% endif %}
 <script>
+var PRINT_STUDENTS = {{ print_students|tojson }};
+var PRINT_SUBJECT = {{ subject|tojson }};
+var PRINT_SECTION = {{ section|tojson }};
 (function () {
   var TERM = {{ (term_name or '')|tojson }}, TERMFULL = {{ (term_label or '')|tojson }};
   var K = {school: "sheet_school", section: "sheet_section", sem: "sheet_semester"};
@@ -93,6 +110,253 @@
     inp.value = get(t[0]); paint(t[0], t[2]);
     inp.addEventListener("input", function () { put(t[0], inp.value); paint(t[0], t[2]); });
   });
+
+  // Print-only roster presentation: sorting, manual order, and classifications
+  // are stored in this browser and never sent to the server or database.
+  var sortSelect = document.getElementById("inSort");
+  var manualList = document.getElementById("manualList");
+  var resetButton = document.getElementById("resetOrder");
+  var roster = PRINT_STUDENTS.map(function (student) {
+    return {key: String(student.key), name: String(student.name)};
+  });
+  var rosterByKey = {};
+  roster.forEach(function (student) { rosterByKey[student.key] = student; });
+  var originalKeys = roster.map(function (student) { return student.key; });
+  var storageKey = "print_roster_v1:" + encodeURIComponent(PRINT_SUBJECT) + ":" + encodeURIComponent(PRINT_SECTION);
+  var state = {mode: "az", order: [], sex: {}};
+
+  function uniqueCurrentOrder(keys) {
+    var seen = {};
+    var result = [];
+    (Array.isArray(keys) ? keys : []).forEach(function (key) {
+      key = String(key);
+      if (rosterByKey[key] && !seen[key]) { seen[key] = true; result.push(key); }
+    });
+    originalKeys.forEach(function (key) {
+      if (!seen[key]) { seen[key] = true; result.push(key); }
+    });
+    return result;
+  }
+  function saveState() {
+    try { localStorage.setItem(storageKey, JSON.stringify(state)); } catch (e) {}
+  }
+  function loadState() {
+    try {
+      var saved = JSON.parse(localStorage.getItem(storageKey) || "null");
+      if (!saved || typeof saved !== "object") return;
+      if (["az", "za", "gender", "manual"].indexOf(saved.mode) !== -1) state.mode = saved.mode;
+      state.order = uniqueCurrentOrder(saved.order);
+      if (saved.sex && typeof saved.sex === "object") {
+        Object.keys(saved.sex).forEach(function (key) {
+          if (rosterByKey[key] && (saved.sex[key] === "boy" || saved.sex[key] === "girl")) {
+            state.sex[key] = saved.sex[key];
+          }
+        });
+      }
+    } catch (e) {
+      state.mode = "az";
+      state.order = [];
+      state.sex = {};
+    }
+  }
+  function nameCompare(a, b) {
+    return surname(rosterByKey[a].name).localeCompare(surname(rosterByKey[b].name), undefined,
+      {sensitivity: "base", numeric: true}) || rosterByKey[a].name.localeCompare(rosterByKey[b].name,
+      undefined, {sensitivity: "base", numeric: true});
+  }
+  function surname(name) {
+    var value = String(name || "").trim();
+    if (value.indexOf(",") !== -1) return value.split(",")[0].trim();
+    var parts = value.split(/\s+/);
+    var particles = ["al", "ap", "bin", "da", "dal", "de", "del", "dela", "delos", "della",
+      "den", "der", "di", "do", "dos", "du", "la", "le", "los", "san", "santa", "st", "van", "von"];
+    var start = parts.length - 1;
+    while (start > 1 && particles.indexOf(parts[start - 1].toLocaleLowerCase()) !== -1) start--;
+    return parts.slice(Math.max(0, start)).join(" ");
+  }
+  function sortedKeys(mode) {
+    if (mode === "manual") return uniqueCurrentOrder(state.order);
+    if (mode === "az" || mode === "za") {
+      var sorted = originalKeys.slice().sort(nameCompare);
+      return mode === "za" ? sorted.reverse() : sorted;
+    }
+    var groups = {boy: [], girl: [], unmarked: []};
+    originalKeys.forEach(function (key) {
+      var mark = state.sex[key];
+      (mark === "boy" ? groups.boy : mark === "girl" ? groups.girl : groups.unmarked).push(key);
+    });
+    groups.boy.sort(nameCompare);
+    groups.girl.sort(nameCompare);
+    groups.unmarked.sort(nameCompare);
+    return groups.boy.concat(groups.girl, groups.unmarked);
+  }
+  function groupSections(keys, mode) {
+    if (mode !== "gender") return [{title: "", keys: keys}];
+    var sections = [
+      {title: "Boys", keys: []},
+      {title: "Girls", keys: []},
+      {title: "Unmarked", keys: []}
+    ];
+    keys.forEach(function (key) {
+      var mark = state.sex[key];
+      sections[mark === "boy" ? 0 : mark === "girl" ? 1 : 2].keys.push(key);
+    });
+    return sections.filter(function (section) { return section.keys.length > 0; });
+  }
+  function reorder(fromKey, toKey) {
+    var keys = activeKeys.slice();
+    var from = keys.indexOf(fromKey), to = keys.indexOf(toKey);
+    if (from < 0 || to < 0 || from === to) return;
+    keys.splice(from, 1);
+    keys.splice(to, 0, fromKey);
+    state.mode = "manual";
+    state.order = keys;
+    activeKeys = keys;
+    sortSelect.value = "manual";
+    saveState();
+    render();
+  }
+  function move(key, delta) {
+    var index = activeKeys.indexOf(key);
+    var destination = index + delta;
+    if (index < 0 || destination < 0 || destination >= activeKeys.length) return;
+    reorder(key, activeKeys[destination]);
+  }
+  function renderControls(keys) {
+    manualList.textContent = "";
+    groupSections(keys, state.mode).forEach(function (section) {
+      if (section.title) {
+        var heading = document.createElement("li");
+        heading.className = "roster-group-heading";
+        heading.textContent = section.title;
+        heading.setAttribute("aria-hidden", "true");
+        manualList.appendChild(heading);
+      }
+      section.keys.forEach(function (key) {
+        var student = rosterByKey[key];
+        var index = keys.indexOf(key);
+        var item = document.createElement("li");
+        item.className = "roster-item";
+        item.draggable = true;
+        item.dataset.studentKey = key;
+        var name = document.createElement("span");
+        name.className = "roster-name";
+        name.textContent = student.name;
+        var select = document.createElement("select");
+        select.className = "roster-sex";
+        select.setAttribute("aria-label", "Classification for " + student.name);
+        [["", "Unmarked"], ["boy", "Boy"], ["girl", "Girl"]].forEach(function (choice) {
+          var option = document.createElement("option");
+          option.value = choice[0];
+          option.textContent = choice[1];
+          select.appendChild(option);
+        });
+        select.value = state.sex[key] || "";
+        select.addEventListener("change", function () {
+          if (select.value === "boy" || select.value === "girl") state.sex[key] = select.value;
+          else delete state.sex[key];
+          if (state.mode === "gender") activeKeys = sortedKeys("gender");
+          state.order = activeKeys.slice();
+          saveState();
+          render();
+        });
+        var buttons = document.createElement("span");
+        buttons.className = "roster-move-buttons";
+        var up = document.createElement("button");
+        up.type = "button"; up.className = "move-up"; up.textContent = "↑";
+        up.title = "Move " + student.name + " up";
+        up.setAttribute("aria-label", up.title);
+        up.disabled = index === 0;
+        up.addEventListener("click", function () { move(key, -1); });
+        var down = document.createElement("button");
+        down.type = "button"; down.className = "move-down"; down.textContent = "↓";
+        down.title = "Move " + student.name + " down";
+        down.setAttribute("aria-label", down.title);
+        down.disabled = index === keys.length - 1;
+        down.addEventListener("click", function () { move(key, 1); });
+        buttons.appendChild(up); buttons.appendChild(down);
+        item.appendChild(name); item.appendChild(select); item.appendChild(buttons);
+        manualList.appendChild(item);
+      });
+    });
+  }
+  function applyOrderToTables(keys) {
+    document.querySelectorAll(".sheet").forEach(function (sheet) {
+      var tbody = sheet.querySelector("tbody");
+      if (!tbody) return;
+      var rowMap = {};
+      tbody.querySelectorAll("tr[data-student-key]").forEach(function (row) {
+        rowMap[row.getAttribute("data-student-key")] = row;
+      });
+      var blankRows = Array.prototype.slice.call(tbody.querySelectorAll("tr:not([data-student-key]):not(.group-heading)"));
+      tbody.textContent = "";
+      var colCount = sheet.querySelectorAll("colgroup col").length;
+      groupSections(keys, state.mode).forEach(function (section) {
+        if (section.title) {
+          var groupRow = document.createElement("tr");
+          groupRow.className = "group-heading";
+          var groupCell = document.createElement("td");
+          groupCell.colSpan = colCount;
+          groupCell.textContent = section.title;
+          groupRow.appendChild(groupCell);
+          tbody.appendChild(groupRow);
+        }
+        section.keys.forEach(function (key, index) {
+          var row = rowMap[key];
+          if (!row) return;
+          var numberCell = row.querySelector("td.nn");
+          if (numberCell) numberCell.textContent = String(keys.indexOf(key) + 1);
+          tbody.appendChild(row);
+        });
+      });
+      blankRows.forEach(function (row) { tbody.appendChild(row); });
+    });
+  }
+  var activeKeys = [];
+  function render() {
+    activeKeys = sortedKeys(state.mode);
+    state.order = activeKeys.slice();
+    sortSelect.value = state.mode;
+    renderControls(activeKeys);
+    applyOrderToTables(activeKeys);
+    saveState();
+  }
+  loadState();
+  if (!state.order.length) state.order = originalKeys.slice();
+  sortSelect.value = state.mode;
+  sortSelect.addEventListener("change", function () {
+    var nextMode = sortSelect.value;
+    var previous = activeKeys.slice();
+    state.mode = nextMode;
+    state.order = nextMode === "manual" ? previous : sortedKeys(nextMode);
+    render();
+  });
+  resetButton.addEventListener("click", function () {
+    state.mode = "az";
+    state.order = sortedKeys("az");
+    render();
+  });
+  var draggedKey = null;
+  manualList.addEventListener("dragstart", function (event) {
+    var item = event.target.closest(".roster-item");
+    if (!item) return;
+    draggedKey = item.dataset.studentKey;
+    if (event.dataTransfer) {
+      event.dataTransfer.effectAllowed = "move";
+      event.dataTransfer.setData("text/plain", draggedKey);
+    }
+  });
+  manualList.addEventListener("dragover", function (event) {
+    if (event.target.closest(".roster-item")) event.preventDefault();
+  });
+  manualList.addEventListener("drop", function (event) {
+    var target = event.target.closest(".roster-item");
+    if (!target || !draggedKey) return;
+    event.preventDefault();
+    reorder(draggedKey, target.dataset.studentKey);
+    draggedKey = null;
+  });
+  render();
 })();
 </script>
 </body></html>

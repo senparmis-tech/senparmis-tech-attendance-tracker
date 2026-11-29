@@ -373,6 +373,9 @@ def print_sheet():
         flash(err, "err")
         return redirect(url_for("records", subject=subject, section=section))
     dates, students, cells = sd["dates"], sd["students"], sd["cells"]
+    # Enrollment IDs are stable within a section and keep each printed row tied to
+    # its own attendance cells when the browser reorders the final print list.
+    print_students = [{"key": str(s["row"]), "name": s["name"]} for s in students]
     unmarked = []
     for dd in dates:
         n = sum(1 for s in students if not cells.get((s["row"], dd["col"])))
@@ -391,7 +394,8 @@ def print_sheet():
     if students:
         for i in range(0, max(len(dates), 1), DATES_PER_PAGE):
             chunk = dates[i:i + DATES_PER_PAGE]
-            rows = [{"n": n, "name": s["name"], "total": totals[s["row"]][0], "rec": totals[s["row"]][1],
+            rows = [{"n": n, "key": str(s["row"]), "name": s["name"],
+                     "total": totals[s["row"]][0], "rec": totals[s["row"]][1],
                      "marks": [PRINT_MARK.get(cells.get((s["row"], d["col"]), ""), "") for d in chunk]}
                     for n, s in enumerate(students, 1)]
             for n in range(len(students) + 1, max(FORM_ROWS, len(students)) + 1):
@@ -399,7 +403,7 @@ def print_sheet():
             pages.append({"rows": rows, "pad": GRID_COLS - len(chunk),
                           "cols": [{"label": f"{d['date'].month}/{d['date'].day}", "topic": d["topic"]} for d in chunk]})
     return render_template("print.html", subject=subject, section=section, subjects=subjects, pages=pages,
-                           unmarked=unmarked, held=held, skipped=skipped,
+                           print_students=print_students, unmarked=unmarked, held=held, skipped=skipped,
                            extra_l=codes.count("l"), extra_e=codes.count("e"),
                            period_id=period["id"] if period else None,
                            term_label=period["label"] if period else "",
