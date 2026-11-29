@@ -27,6 +27,7 @@
       Instructors access only their assigned subjects. Section Monitors have section-specific access to take roll call for a designated section.
     </p>
     <form method="post" action="{{ url_for('teachers_add') }}">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
       <div style="margin-bottom:10px">
         <label>Account Username</label>
         <input class="txt" type="text" name="username" placeholder="e.g. m.santos" required style="width:100%">
@@ -88,6 +89,7 @@
             <td><b>{{ s.name }}</b></td>
             <td>
               <form method="post" action="{{ url_for('teachers_assign_subject') }}" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
                 <input type="hidden" name="subject" value="{{ s.name }}">
                 <select name="teacher_id" style="min-height:32px;font-size:12.5px">
                   <option value="">— Admin / Shared —</option>
@@ -150,18 +152,21 @@
           <td>
             <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
               <form class="inline" method="post" action="{{ url_for('teachers_password') }}" style="display:inline-flex;gap:4px;align-items:center">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
                 <input type="hidden" name="teacher_id" value="{{ t.id }}">
                 <input class="txt" type="password" name="password" placeholder="New Password" minlength="8" required style="width:120px;padding:3px 8px;font-size:12px;min-height:30px">
                 <button class="btn small" type="submit">Set</button>
               </form>
               {% if t.id != teacher_id %}
               <form class="inline" method="post" action="{{ url_for('teachers_delete') }}" onsubmit="return confirm('Remove account {{ t.display_name|e }} ({{ t.username|e }})?')">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
                 <input type="hidden" name="teacher_id" value="{{ t.id }}">
                 <button class="btn small danger" type="submit">Remove</button>
               </form>
               {% endif %}
               {% if is_admin and t.is_monitor and t.monitor_section_id %}
               <form class="inline" method="post" action="{{ url_for('preview_monitor') }}">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
                 <input type="hidden" name="section_id" value="{{ t.monitor_section_id }}">
                 <button class="btn small secondary" type="submit" title="Preview monitor view">Preview</button>
               </form>
@@ -186,6 +191,7 @@
   </div>
   {% if teacher_id %}
   <form method="post" action="{{ url_for('teachers_password') }}">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
     <input type="hidden" name="teacher_id" value="{{ teacher_id }}">
     <div style="margin-bottom:12px">
       <label>Change Account Password</label>

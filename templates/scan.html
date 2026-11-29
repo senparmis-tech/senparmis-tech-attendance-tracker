@@ -79,6 +79,7 @@ input[type=file] { min-height: 44px; font-size: 13.5px; padding: 8px 0; cursor: 
   </p>
 
   <form method="post" enctype="multipart/form-data" action="{{ url_for('import_meet') }}">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
     <input type="hidden" name="subject" value="{{ subject }}">
     <input type="hidden" name="section" value="{{ section or '' }}">
     

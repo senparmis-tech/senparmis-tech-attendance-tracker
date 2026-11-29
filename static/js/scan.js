@@ -8,7 +8,7 @@ function toast(msg, bad) {
 function showErr(msg) { const e = $('err'); e.textContent = msg; e.style.display = msg ? 'block' : 'none'; }
 
 if ($('keySave')) $('keySave').onclick = async () => {
-  const r = await fetch(KEY_URL, {method: 'POST', headers: {'Content-Type': 'application/json', 'X-CSRF-Token': document.querySelector('meta[name="csrf-token"]').content}, body: JSON.stringify({key: $('keyIn').value})});
+  const r = await fetch(KEY_URL, {method: 'POST', headers: window.eclaroCsrfHeaders({'Content-Type': 'application/json'}), body: JSON.stringify({key: $('keyIn').value})});
   const j = await r.json();
   if (j.ok) { location.reload(); } else { $('keyMsg').textContent = j.error; }
 };
@@ -53,7 +53,7 @@ $('read').onclick = async () => {
   const fd = new FormData(); fd.append('subject', subject); if (typeof section !== 'undefined' && section) fd.append('section', section);
   blobs.forEach((b, i) => fd.append('image', b, 'sheet' + (i + 1) + '.jpg'));
   try {
-    const r = await fetch(SCAN_URL, {method: 'POST', headers: {'X-CSRF-Token': document.querySelector('meta[name="csrf-token"]').content}, body: fd});
+    const r = await fetch(SCAN_URL, {method: 'POST', headers: window.eclaroCsrfHeaders(), body: fd});
     const j = await r.json();
     if (!j.ok) { showErr(j.error || 'Could not read the sheet.'); if (j.code === 'no_key') location.reload(); }
     else startReview(j.result);
@@ -162,7 +162,7 @@ $('confirm').onclick = async () => {
   if (recorded.includes(d) && !confirm('Attendance for ' + d + ' is already recorded. Replace it with this scan?')) return;
   const rows = rowsData(), btn = $('confirm'); btn.disabled = true;
   try {
-    const r = await fetch(SAVE_URL, {method: 'POST', headers: {'Content-Type': 'application/json', 'X-CSRF-Token': document.querySelector('meta[name="csrf-token"]').content},
+    const r = await fetch(SAVE_URL, {method: 'POST', headers: window.eclaroCsrfHeaders({'Content-Type': 'application/json'}),
       body: JSON.stringify({subject, section: (typeof section !== 'undefined' ? section : ''), date: d, topic: $('topic').value, source: 'scan',
         new_students: rows.filter(x => x.isNew).map(x => x.name),
         marks: rows.map(x => ({row: x.row, name: x.name, code: x.code}))})});

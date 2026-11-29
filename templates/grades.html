@@ -73,6 +73,7 @@
         <h2 style="font-size:15px">Category Weights ({{ subject }} · {{ section }})</h2>
       </div>
       <form method="post" action="{{ url_for('grades_lock') }}" style="margin:0">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
         <input type="hidden" name="subject" value="{{ subject }}">
         <input type="hidden" name="section" value="{{ section }}">
         <input type="hidden" name="locked" value="{{ '0' if gb.locked else '1' }}">
@@ -91,6 +92,7 @@
       Weights must total 100%. {% if gb.locked %}<b>Weights are currently locked</b> to prevent accidental modification.{% else %}Set percentages and press Save, then lock.{% endif %}
     </p>
     <form method="post" action="{{ url_for('grades_weights') }}" style="display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
       <input type="hidden" name="subject" value="{{ subject }}">
       <input type="hidden" name="section" value="{{ section }}">
       <label style="font-size:12px">Exam Weight %<br>
@@ -120,6 +122,7 @@
       Add a graded item to this section. You can enter scores individually in the table or use touch <b>Roll call</b> mode.
     </p>
     <form method="post" action="{{ url_for('grades_item_add') }}" style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
       <input type="hidden" name="subject" value="{{ subject }}">
       <input type="hidden" name="section" value="{{ section }}">
       <label style="font-size:12px">Category<br>
@@ -167,6 +170,7 @@
       </span>
       {% else %}
       <form class="inline" method="post" action="{{ url_for('grades_item_delete') }}" onsubmit="return confirm('Delete {{ it.label|e }} {{ it.title|e }} and all recorded scores?')">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
         <input type="hidden" name="subject" value="{{ subject }}">
         <input type="hidden" name="section" value="{{ section }}">
         <input type="hidden" name="item_id" value="{{ it.id }}">
@@ -185,6 +189,7 @@
 
   <!-- Student Gradebook Table -->
   <form method="post" action="{{ url_for('grades_scores') }}">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
     <input type="hidden" name="subject" value="{{ subject }}">
     <input type="hidden" name="section" value="{{ section }}">
 

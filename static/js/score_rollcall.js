@@ -42,7 +42,7 @@
   // ---------------------------------------------------------------- saving
   function send(s, v) {
     return fetch(RC.saveUrl, {
-      method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': document.querySelector('meta[name="csrf-token"]').content },
+      method: 'POST', headers: window.eclaroCsrfHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({ subject: RC.subject, section: RC.section, item_id: RC.itemId,
                              enrollment_id: s.eid, score: v })
     }).then(res => res.json().catch(() => ({})).then(data => ({ ok: res.ok && data.ok, data })))
@@ -211,7 +211,7 @@
     const count = enteredCount;
     loggedCount = count;
     try {
-      fetch(RC.logUrl, { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': document.querySelector('meta[name="csrf-token"]').content },
+      fetch(RC.logUrl, { method: 'POST', keepalive: true, headers: window.eclaroCsrfHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ subject: RC.subject, section: RC.section, item_id: RC.itemId, count: count }) });
     } catch (e) {}
   }

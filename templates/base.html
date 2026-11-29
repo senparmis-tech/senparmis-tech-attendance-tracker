@@ -14,6 +14,15 @@
   <link rel="apple-touch-icon" href="{{ url_for('static', filename='img/icon-192.png') }}">
   <title>{% block title %}Eclaro Academy · Senparmis Tech Attendance Tracker{% endblock %}</title>
   <script>
+    // Matches auth.py: gate() reads the X-CSRF-Token request header for JSON POSTs.
+    window.eclaroCsrfHeaders = function(extraHeaders) {
+      var meta = document.querySelector('meta[name="csrf-token"]');
+      return Object.assign({}, extraHeaders || {}, {
+        'X-CSRF-Token': meta ? (meta.getAttribute('content') || '') : ''
+      });
+    };
+  </script>
+  <script>
     (function() {
       var saved = null;
       try { saved = localStorage.getItem('theme'); } catch (e) {}
@@ -421,6 +430,12 @@
   <!-- Service Worker Registration -->
   <script>
     if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.addEventListener('message', event => {
+        if (event.data && event.data.type === 'csrf-token-request' && event.ports && event.ports[0]) {
+          const meta = document.querySelector('meta[name="csrf-token"]');
+          event.ports[0].postMessage({ csrfToken: meta ? (meta.getAttribute('content') || '') : '' });
+        }
+      });
       window.addEventListener('load', () => {
         navigator.serviceWorker.register('{{ url_for('static', filename='sw.js') }}', { scope: '/' })
           .then(reg => console.log('SW registered:', reg.scope))

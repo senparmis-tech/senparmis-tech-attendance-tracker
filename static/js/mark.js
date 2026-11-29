@@ -571,10 +571,7 @@ async function saveAttendance(silent = false) {
   try {
     const res = await fetch(saveUrl, {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-CSRF-Token': document.querySelector('meta[name="csrf-token"]').content
-      },
+      headers: window.eclaroCsrfHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify(payload),
     });
     const data = await res.json();

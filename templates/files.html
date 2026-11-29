@@ -84,7 +84,7 @@ $('copyPath').onclick = async () => {
 };
 async function openIt(what) {
   try {
-    const r = await fetch({{ open_url|tojson }}, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({what})});
+    const r = await fetch({{ open_url|tojson }}, {method: 'POST', headers: window.eclaroCsrfHeaders({'Content-Type': 'application/json'}), body: JSON.stringify({what})});
     const j = await r.json();
     say(j.ok ? j.message : (j.error || 'Could not open folder.'), !j.ok);
   } catch (e) {

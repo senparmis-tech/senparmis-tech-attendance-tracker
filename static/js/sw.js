@@ -3,7 +3,7 @@
 // Offline-first attendance marking with background sync
 // ============================================================================
 
-const CACHE_NAME = 'attendance-v3';
+const CACHE_NAME = 'attendance-v4-csrf';
 const STATIC_ASSETS = [
   '/',
   '/static/css/app.css',
@@ -103,20 +103,48 @@ self.addEventListener('sync', event => {
   }
 });
 
+async function requestCsrfToken(client) {
+  if (!client) throw new Error('Open the attendance page to resume secure background sync.');
+  return new Promise((resolve, reject) => {
+    const channel = new MessageChannel();
+    const timeout = setTimeout(() => {
+      channel.port1.close();
+      reject(new Error('Could not obtain the current CSRF token. Reopen the attendance page and retry.'));
+    }, 5000);
+    channel.port1.onmessage = event => {
+      clearTimeout(timeout);
+      channel.port1.close();
+      const token = event.data && event.data.csrfToken;
+      if (token) resolve(token);
+      else reject(new Error('The active page did not provide a CSRF token.'));
+    };
+    client.postMessage({ type: 'csrf-token-request' }, [channel.port2]);
+  });
+}
+
 async function syncAttendance() {
-  const clients = await self.clients.matchAll();
+  const clients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
   clients.forEach(client => client.postMessage({ type: 'sync-start' }));
 
   try {
     // Get pending attendance data from IndexedDB
     const pending = await getPendingAttendance();
-    for (const item of pending) {
-      await fetch(item.url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(item.data),
-      });
-      await deletePendingAttendance(item.id);
+    if (pending.length) {
+      const csrfToken = await requestCsrfToken(clients[0]);
+      for (const item of pending) {
+        const response = await fetch(item.url, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-CSRF-Token': csrfToken,
+          },
+          body: JSON.stringify(item.data),
+        });
+        if (!response.ok) {
+          throw new Error('Background attendance sync failed (' + response.status + '). Pending data was kept for retry.');
+        }
+        await deletePendingAttendance(item.id);
+      }
     }
     clients.forEach(client => client.postMessage({ type: 'sync-complete' }));
   } catch (e) {

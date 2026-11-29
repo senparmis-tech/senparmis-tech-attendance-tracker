@@ -42,6 +42,7 @@
       Rename / Edit Active Term Label
     </summary>
     <form method="post" action="{{ url_for('periods_edit') }}" style="margin-top:12px;display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
       <input type="hidden" name="subject" value="{{ subject }}">
       <input type="hidden" name="section" value="{{ section }}">
       <input type="hidden" name="period_id" value="{{ current.id }}">
@@ -65,6 +66,7 @@
     </summary>
     <form method="post" action="{{ url_for('periods_lock') }}" class="lockform" style="margin-top:12px"
           onsubmit="return confirm('Lock ' + this.semester.value + ' · ' + this.term.value + '?\n\nIts attendance and grades will become read-only archives.\n' + this.next_semester.value + ' · ' + this.next_term.value + ' will start as the new active term.')">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
       <input type="hidden" name="subject" value="{{ subject }}">
       <input type="hidden" name="section" value="{{ section }}">
       
@@ -159,6 +161,7 @@
               {% if p.locked and is_admin %}
               <form class="inline" method="post" action="{{ url_for('periods_unlock') }}"
                     onsubmit="return confirm('Reopen {{ p.label|e }}? It will become the active term again.')">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
                 <input type="hidden" name="subject" value="{{ subject }}">
                 <input type="hidden" name="section" value="{{ section }}">
                 <input type="hidden" name="period" value="{{ p.id }}">

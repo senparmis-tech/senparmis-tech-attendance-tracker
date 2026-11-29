@@ -117,6 +117,7 @@
     </summary>
     <form method="post" action="{{ url_for('students_profile') }}"
           style="margin-top:10px;display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;background:var(--surface);padding:14px;border-radius:var(--radius);border:1px solid var(--line)">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
       <input type="hidden" name="old_name" value="{{ selected.name }}">
       <input type="hidden" name="next" value="lookup">
       <input type="hidden" name="q" value="{{ q }}">

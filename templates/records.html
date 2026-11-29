@@ -147,6 +147,7 @@
           {% endif %}
           {% if role == 'teacher' and editable %}
           <form method="post" action="{{ url_for('dates_delete') }}" style="display:inline" data-msg="Delete {{ d.label }} from {{ subject }} ({{ section }})? All attendance marks for this day will be removed (a snapshot backup will be created first)." onsubmit="return confirm(this.dataset.msg)">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
             <input type="hidden" name="subject" value="{{ subject }}">
             <input type="hidden" name="section" value="{{ section or '' }}">
             <input type="hidden" name="date" value="{{ d.iso }}">
