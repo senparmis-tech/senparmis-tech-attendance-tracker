@@ -1,0 +1,619 @@
+/* Eclaro Academy login experience — light/dark aware, motion restrained. */
+:root {
+  --login-bg: #f4f7fb;
+  --login-panel: #ffffff;
+  --login-panel-soft: #f8fafc;
+  --login-panel-border: #dce4ee;
+  --login-heading: #142338;
+  --login-body: #53657a;
+  --login-muted: #718096;
+  --login-field: #f8fafc;
+  --login-field-border: #cbd5e1;
+  --login-field-text: #142338;
+  --login-field-placeholder: #8290a2;
+  --login-brand-panel: #ffffff;
+  --login-brand-border: #dce4ee;
+  --login-brand-accent: #4f7616;
+  --login-header: rgba(255,255,255,.94);
+  --login-header-border: #e2e8f0;
+  --login-header-ink: #142338;
+  --login-footer: #64748b;
+  --login-glow: rgba(39,88,199,.09);
+  --login-orbit: rgba(39,88,199,.12);
+  --login-network: rgba(48,83,128,.18);
+  --login-watermark-opacity: .10;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --login-bg: #08111f;
+  --login-panel: #101d30;
+  --login-panel-soft: #14243a;
+  --login-panel-border: #26394f;
+  --login-heading: #f3f6fb;
+  --login-body: #bdc9d8;
+  --login-muted: #91a3b8;
+  --login-field: #0b1727;
+  --login-field-border: #34475e;
+  --login-field-text: #f1f5f9;
+  --login-field-placeholder: #7f91a7;
+  --login-brand-panel: #0e1c2d;
+  --login-brand-border: #263d56;
+  --login-brand-accent: #a5cf45;
+  --login-header: rgba(7,16,29,.96);
+  --login-header-border: #1d3046;
+  --login-header-ink: #f4f7fb;
+  --login-footer: #91a3b8;
+  --login-glow: rgba(120,164,236,.11);
+  --login-orbit: rgba(165,207,69,.12);
+  --login-network: rgba(111,151,201,.20);
+  --login-watermark-opacity: .085;
+}
+
+body:has(.eclaro-login) {
+  background: var(--login-bg);
+  color: var(--login-heading);
+  transition: background-color .25s ease, color .25s ease;
+}
+
+body:has(.eclaro-login) header.top {
+  background: var(--login-header);
+  border-bottom: 1px solid var(--login-header-border);
+  box-shadow: 0 5px 22px rgba(16,35,58,.07);
+  backdrop-filter: blur(14px);
+}
+
+body:has(.eclaro-login) header.top .brand-title {
+  color: var(--login-header-ink);
+}
+body:has(.eclaro-login) header.top .brand-sub {
+  color: var(--login-muted);
+}
+body:has(.eclaro-login) header.top .theme-toggle-btn {
+  color: var(--login-header-ink);
+  background: var(--login-panel-soft);
+  border-color: var(--login-panel-border);
+}
+
+body:has(.eclaro-login) main {
+  width: 100%;
+  max-width: none;
+  min-height: calc(100svh - 64px);
+  padding: clamp(26px, 4.2vw, 58px) 24px 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.eclaro-login {
+  --parallax-x: 0px;
+  --parallax-y: 0px;
+  position: relative;
+  isolation: isolate;
+  flex: 1 0 auto;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 560px;
+}
+
+.eclaro-ambient {
+  position: fixed;
+  z-index: -1;
+  inset: 64px 0 0;
+  overflow: hidden;
+  pointer-events: none;
+  contain: paint;
+}
+
+.eclaro-ambient-glow {
+  position: absolute;
+  width: min(62vw, 760px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--login-glow), transparent 68%);
+  opacity: .9;
+  transform: translate3d(0,0,0);
+}
+.eclaro-glow-one {
+  top: -42%;
+  left: -16%;
+}
+.eclaro-glow-two {
+  right: -24%;
+  bottom: -55%;
+  width: min(68vw, 820px);
+  opacity: .7;
+}
+
+.eclaro-watermark {
+  position: absolute;
+  width: clamp(240px, 34vw, 470px);
+  height: auto;
+  left: 50%;
+  top: 50%;
+  opacity: var(--login-watermark-opacity);
+  object-fit: contain;
+  transform: translate3d(calc(-50% + var(--parallax-x)), calc(-50% + var(--parallax-y)), 0) rotate(-12deg);
+  transform-origin: center;
+  animation: eclaro-watermark-turn 72s linear infinite;
+  will-change: transform;
+}
+@keyframes eclaro-watermark-turn {
+  from { rotate: 0deg; }
+  to { rotate: 360deg; }
+}
+
+.eclaro-orbit {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: min(70vw, 900px);
+  aspect-ratio: 1;
+  border: 1px solid var(--login-orbit);
+  border-radius: 50%;
+  transform: translate3d(calc(-50% + var(--parallax-x)), calc(-50% + var(--parallax-y)), 0);
+}
+.eclaro-orbit::before,
+.eclaro-orbit::after {
+  content: "";
+  position: absolute;
+  inset: 12%;
+  border: 1px solid var(--login-orbit);
+  border-radius: 50%;
+}
+.eclaro-orbit::after {
+  inset: 25%;
+  border-style: dashed;
+  opacity: .65;
+}
+.eclaro-orbit-one { animation: eclaro-orbit-turn 90s linear infinite; }
+.eclaro-orbit-two {
+  width: min(88vw, 1120px);
+  transform: translate3d(calc(-50% + var(--parallax-x)), calc(-50% + var(--parallax-y)), 0) rotate(32deg);
+  border-style: dashed;
+  opacity: .55;
+}
+@keyframes eclaro-orbit-turn {
+  to { rotate: 360deg; }
+}
+
+.eclaro-network {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: .52;
+  transform: translate3d(var(--parallax-x), var(--parallax-y), 0);
+}
+.network-lines {
+  fill: none;
+  stroke: var(--login-network);
+  stroke-width: 1;
+}
+.network-nodes {
+  fill: var(--login-brand-accent);
+  opacity: .45;
+}
+
+.eclaro-login-wrap {
+  position: relative;
+  z-index: 1;
+  width: min(1060px, 100%);
+  margin: 0 auto;
+  padding: 0 0 34px;
+}
+.eclaro-login-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.12fr) minmax(350px, .88fr);
+  align-items: center;
+  gap: clamp(18px, 2.1vw, 26px);
+}
+
+.eclaro-panel {
+  --spot-x: 50%;
+  --spot-y: 50%;
+  position: relative;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--login-panel-border);
+  border-radius: 16px;
+  background: var(--login-panel);
+  box-shadow: 0 14px 40px rgba(16,35,58,.055);
+  transition: border-color .2s ease, box-shadow .2s ease, transform .2s ease, background-color .25s ease;
+}
+.eclaro-panel::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(360px circle at var(--spot-x) var(--spot-y), var(--login-glow), transparent 70%);
+  transition: opacity .22s ease;
+}
+.eclaro-panel.has-spotlight::after { opacity: 1; }
+.eclaro-panel > * {
+  position: relative;
+  z-index: 1;
+}
+.eclaro-panel:hover {
+  border-color: color-mix(in srgb, var(--login-panel-border), var(--login-brand-accent) 18%);
+  box-shadow: 0 18px 44px rgba(16,35,58,.085);
+}
+.eclaro-brand-panel {
+  padding: clamp(28px, 3vw, 38px);
+  background: var(--login-brand-panel);
+  border-color: var(--login-brand-border);
+}
+.eclaro-auth-panel {
+  padding: clamp(27px, 3vw, 36px);
+  background: var(--login-panel);
+}
+
+.eclaro-brand-lockup {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  margin: 0 0 34px;
+}
+.eclaro-logo-frame {
+  display: grid;
+  place-items: center;
+  flex: 0 0 54px;
+  width: 54px;
+  height: 54px;
+  padding: 3px;
+  border: 1px solid #e5eaf0;
+  border-radius: 11px;
+  background: #fff;
+  box-shadow: 0 2px 8px rgba(15,35,60,.06);
+}
+.eclaro-logo-frame .portal-logo-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  padding: 0;
+  object-fit: contain;
+  border-radius: 7px;
+  background: #fff;
+}
+.portal-brand-block {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.portal-brand-block strong {
+  color: var(--login-heading);
+  font-size: 15px;
+  line-height: 1.3;
+  font-weight: 750;
+  letter-spacing: -.025em;
+}
+.portal-brand-block span {
+  color: var(--login-muted);
+  font-size: 12px;
+}
+
+.eclaro-hero-copy { max-width: 570px; }
+.eclaro-eyebrow {
+  margin: 0 0 10px;
+  color: var(--login-brand-accent);
+  font-size: 10px;
+  line-height: 1.4;
+  font-weight: 800;
+  letter-spacing: .14em;
+}
+.portal-title {
+  max-width: 530px;
+  margin: 0 0 12px;
+  color: var(--login-heading);
+  font-size: clamp(28px, 3vw, 36px);
+  line-height: 1.13;
+  font-weight: 800;
+  letter-spacing: -.055em;
+}
+.portal-desc {
+  max-width: 540px;
+  margin: 0;
+  color: var(--login-body);
+  font-size: 14px;
+  line-height: 1.75;
+}
+.eclaro-access { margin-top: 30px; }
+.eclaro-section-label {
+  margin: 0 0 9px;
+  color: var(--login-heading);
+  font-size: 12px;
+  line-height: 1.4;
+  font-weight: 750;
+}
+.portal-guide-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.portal-guide-item {
+  display: grid;
+  grid-template-columns: 36px minmax(0,1fr);
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+  padding: 13px 0;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--login-panel-border);
+  border-radius: 0;
+  transition: padding-left .18s ease, background-color .18s ease;
+}
+.portal-guide-item:last-child { border-bottom: 0; }
+.portal-guide-item:hover {
+  padding-left: 5px;
+  background: transparent;
+}
+.eclaro-guide-icon {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  color: var(--login-muted);
+  background: var(--login-panel-soft);
+  border: 1px solid var(--login-panel-border);
+  border-radius: 9px;
+}
+.eclaro-guide-icon svg {
+  stroke: currentColor;
+  stroke-width: 1.65;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.portal-guide-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.portal-guide-copy strong {
+  color: var(--login-heading);
+  font-size: 12.5px;
+  line-height: 1.4;
+  font-weight: 700;
+}
+.portal-guide-copy span {
+  color: var(--login-muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.portal-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 22px;
+  padding-top: 16px;
+  color: var(--login-muted);
+  border-top: 1px solid var(--login-panel-border);
+  font-size: 11px;
+  line-height: 1.5;
+}
+.portal-meta strong {
+  color: var(--login-body);
+  font-weight: 650;
+}
+.eclaro-meta-label {
+  color: var(--login-muted);
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: .13em;
+  text-transform: uppercase;
+}
+
+.portal-card-header { margin: 0 0 25px; }
+.portal-card-title {
+  margin: 0 0 8px;
+  color: var(--login-heading);
+  font-size: 27px;
+  line-height: 1.18;
+  font-weight: 800;
+  letter-spacing: -.045em;
+}
+.portal-card-subtitle {
+  max-width: 360px;
+  margin: 0;
+  color: var(--login-body);
+  font-size: 13px;
+  line-height: 1.65;
+}
+.eclaro-login-error { margin: 0 0 17px; }
+.eclaro-login-form {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.eclaro-login-form .portal-field { margin: 0; }
+.eclaro-login-form .portal-field label {
+  display: block;
+  margin: 0 0 7px;
+  color: var(--login-heading);
+  font-size: 12px;
+  line-height: 1.4;
+  font-weight: 700;
+}
+.eclaro-login-form .portal-field input {
+  display: block;
+  width: 100%;
+  min-height: 48px;
+  padding: 11px 13px;
+  color: var(--login-field-text);
+  background: var(--login-field);
+  border: 1px solid var(--login-field-border);
+  border-radius: 9px;
+  font: inherit;
+  font-size: 13px;
+  transition: border-color .16s ease, box-shadow .16s ease, background-color .2s ease;
+}
+.eclaro-login-form .portal-field input::placeholder {
+  color: var(--login-field-placeholder);
+  opacity: 1;
+}
+.eclaro-login-form .portal-field input:focus {
+  outline: none;
+  border-color: #4778cf;
+  box-shadow: 0 0 0 3px rgba(53,107,220,.14);
+}
+.eclaro-login-form .portal-field input:focus-visible {
+  outline: 2px solid var(--login-brand-accent);
+  outline-offset: 2px;
+}
+.portal-password-wrap { position: relative; }
+.portal-password-wrap input { padding-right: 68px !important; }
+.portal-password-toggle {
+  position: absolute;
+  top: 50%;
+  right: 5px;
+  transform: translateY(-50%);
+  min-width: 52px;
+  min-height: 40px;
+  padding: 6px 8px;
+  color: var(--login-muted);
+  background: transparent;
+  border: 0;
+  border-radius: 7px;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 750;
+  cursor: pointer;
+  transition: color .16s ease, background-color .16s ease;
+}
+.portal-password-toggle:hover {
+  color: var(--login-heading);
+  background: var(--login-panel-soft);
+}
+.eclaro-login-form .portal-hint {
+  margin: 6px 0 0;
+  color: var(--login-muted);
+  font-size: 10.5px;
+  line-height: 1.5;
+}
+.eclaro-submit {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  width: 100%;
+  min-height: 49px;
+  margin-top: 2px;
+  border-radius: 9px;
+  font-size: 13px;
+  font-weight: 750;
+  box-shadow: 0 5px 13px rgba(40,88,199,.17);
+  transition: transform .16s ease, box-shadow .16s ease, background-color .16s ease;
+}
+.eclaro-submit:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 9px 20px rgba(40,88,199,.23);
+}
+.eclaro-submit:active { transform: translateY(0); }
+.eclaro-submit:focus-visible,
+.portal-password-toggle:focus-visible {
+  outline: 2px solid var(--login-brand-accent);
+  outline-offset: 3px;
+}
+.eclaro-auth-note {
+  margin: 20px 0 0;
+  padding-top: 15px;
+  color: var(--login-muted);
+  border-top: 1px solid var(--login-panel-border);
+  font-size: 10.5px;
+  line-height: 1.65;
+}
+
+body:has(.eclaro-login) .app-footer {
+  width: min(1060px, 100%);
+  margin: 0 auto;
+  padding: 18px 12px 22px;
+  color: var(--login-footer);
+  border-top-color: var(--login-panel-border);
+  font-size: 11px;
+}
+body:has(.eclaro-login) .app-footer-brand { color: var(--login-heading); }
+body:has(.eclaro-login) .app-footer-tagline { color: var(--login-muted); }
+
+/* Entrance and scroll reveal: enabled only after JS successfully loads. */
+.eclaro-motion-ready [data-reveal] {
+  opacity: 0;
+  transform: translateY(15px);
+  transition: opacity .55s ease, transform .55s cubic-bezier(.2,.7,.2,1);
+}
+.eclaro-motion-ready [data-reveal].is-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+.eclaro-motion-ready .eclaro-hero-copy { transition-delay: 70ms; }
+.eclaro-motion-ready .eclaro-access { transition-delay: 130ms; }
+.eclaro-motion-ready .portal-meta { transition-delay: 190ms; }
+.eclaro-motion-ready .eclaro-auth-panel { transition-delay: 100ms; }
+
+@media (max-width: 900px) {
+  body:has(.eclaro-login) main {
+    min-height: calc(100svh - 60px);
+    padding: 24px 18px 0;
+  }
+  .eclaro-login {
+    min-height: 0;
+    align-items: flex-start;
+  }
+  .eclaro-login-wrap {
+    width: min(100%, 580px);
+    padding-bottom: 22px;
+  }
+  .eclaro-login-grid {
+    grid-template-columns: minmax(0,1fr);
+    gap: 14px;
+  }
+  .eclaro-auth-panel { order: -1; }
+  .eclaro-brand-panel { padding: 24px; }
+  .eclaro-auth-panel { padding: 25px; }
+  .eclaro-brand-lockup { margin-bottom: 25px; }
+  .eclaro-access { margin-top: 23px; }
+  .eclaro-watermark { width: clamp(220px, 58vw, 380px); }
+  .eclaro-orbit { width: 92vw; }
+}
+@media (max-width: 480px) {
+  body:has(.eclaro-login) main { padding: 16px 12px 0; }
+  .eclaro-brand-panel, .eclaro-auth-panel { padding: 20px 18px; border-radius: 13px; }
+  .eclaro-brand-lockup { margin-bottom: 22px; }
+  .eclaro-logo-frame { width: 48px; height: 48px; flex-basis: 48px; }
+  .portal-title { font-size: 27px; }
+  .portal-card-title { font-size: 25px; }
+  .eclaro-login-form { gap: 16px; }
+  .eclaro-watermark { width: 260px; }
+  body:has(.eclaro-login) .app-footer { padding-bottom: max(18px, env(safe-area-inset-bottom)); }
+}
+
+/* Keep the login readable when the viewport is short or zoomed. */
+@media (max-height: 700px) and (min-width: 901px) {
+  body:has(.eclaro-login) main { padding-top: 20px; }
+  .eclaro-login-wrap { padding-bottom: 18px; }
+  .eclaro-brand-lockup { margin-bottom: 22px; }
+  .eclaro-access { margin-top: 20px; }
+  .portal-meta { margin-top: 16px; }
+}
+
+/* Respect reduced motion and retain a completely static, usable interface. */
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .eclaro-watermark, .eclaro-orbit-one { animation: none !important; }
+  .eclaro-panel, .eclaro-submit, .portal-guide-item,
+  .eclaro-login-form .portal-field input, .eclaro-panel::after {
+    transition: none !important;
+  }
+  .eclaro-motion-ready [data-reveal] {
+    opacity: 1 !important;
+    transform: none !important;
+    transition: none !important;
+  }
+  .eclaro-watermark, .eclaro-orbit, .eclaro-network { transform: none !important; }
+}

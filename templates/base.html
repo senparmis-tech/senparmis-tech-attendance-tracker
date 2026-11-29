@@ -14,11 +14,10 @@
   <title>{% block title %}Eclaro Academy · Senparmis Tech Attendance Tracker{% endblock %}</title>
   <script>
     (function() {
-      var saved = localStorage.getItem('theme');
-      var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
-      if (saved === 'dark' || !saved) {
-        document.documentElement.setAttribute('data-theme', 'dark');
-      }
+      var saved = null;
+      try { saved = localStorage.getItem('theme'); } catch (e) {}
+      var theme = saved === 'light' ? 'light' : 'dark';
+      document.documentElement.setAttribute('data-theme', theme);
     })();
   </script>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
@@ -405,14 +404,14 @@
       if (!tBtn) return;
       const dark = document.documentElement.getAttribute('data-theme') === 'dark';
       tBtn.title = dark ? 'Switch to light mode' : 'Switch to dark mode';
+      tBtn.setAttribute('aria-label', dark ? 'Switch to light mode' : 'Switch to dark mode');
     }
     if (tBtn) {
       syncThemeBtn();
       tBtn.onclick = () => {
         const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
-        if (next === 'dark') document.documentElement.setAttribute('data-theme', 'dark');
-        else document.documentElement.removeAttribute('data-theme');
-        localStorage.setItem('theme', next);
+        document.documentElement.setAttribute('data-theme', next);
+        try { localStorage.setItem('theme', next); } catch (e) {}
         syncThemeBtn();
       };
     }

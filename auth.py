@@ -65,31 +65,6 @@ def fail_key():
     return (request.remote_addr or "") + "|" + request.headers.get("X-Forwarded-For", "").split(",")[0].strip()
 
 
-_fails_db = None
-
-def _get_fails_db():
-    import db
-    global _fails_db
-    if _fails_db is None:
-        _fails_db = db.connect()
-    return _fails_db
-
-def _record_fail(key, count, until):
-    conn = _get_fails_db()
-    conn.execute("INSERT OR REPLACE INTO login_attempts (key, count, until) VALUES (?, ?, ?)", (key, count, until))
-    conn.commit()
-
-def _get_fail(key):
-    conn = _get_fails_db()
-    row = conn.execute("SELECT count, until FROM login_attempts WHERE key = ?", (key,)).fetchone()
-    return (row["count"], row["until"]) if row else (0, 0)
-
-def _clear_fail(key):
-    conn = _get_fails_db()
-    conn.execute("DELETE FROM login_attempts WHERE key = ?", (key,))
-    conn.commit()
-
-
 PUBLIC_ENDPOINTS = {"login", "logout", "static", "subject_image", "api_login", "setup"}
 STUDENT_ENDPOINTS = {"records", "api_records", "api_me", "api_logout"}
 MONITOR_ALLOWED_ENDPOINTS = {
@@ -219,7 +194,6 @@ def secure_headers(resp):
     resp.headers.setdefault("X-Frame-Options", "DENY")
     resp.headers.setdefault("Referrer-Policy", "same-origin")
     resp.headers["Cache-Control"] = "no-store"
-    resp.headers["Content-Security-Policy"] = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'"
     return resp
 
 
@@ -250,7 +224,7 @@ def login():
     username = ""
     if request.method == "POST":
         key, now = fail_key(), time.time()
-        count, until = _get_fail(key)
+        count, until = _fails.get(key, (0, 0))
         if until > now:
             error = f"Too many wrong passwords. Wait {int((until - now) // 60) + 1} minute(s) and try again."
         else:
@@ -265,12 +239,12 @@ def login():
                                    pv=pw_version("teacher_db", matched_teacher["password_hash"]))
                     _csrf_token()  # ensure session always carries a CSRF token after login
                     session.permanent = True
-                    _clear_fail(key)
+                    _fails.pop(key, None)
                     log_change("Sign-in", "", f"Teacher '{matched_teacher['display_name']}' ({matched_teacher['username']}) signed in")
                     return redirect(url_for("dashboard"))
                 time.sleep(0.5)
                 count += 1
-                _record_fail(key, count, 0 if count < 5 else now + 300)
+                _fails[key] = (0, now + 300) if count >= 5 else (count, 0)
                 log_change("Failed sign-in", "", "Wrong password" + (" (locked for 5 minutes)" if count >= 5 else ""))
                 error = "Wrong username or password."
             elif verify_student_password(pw):
@@ -280,13 +254,13 @@ def login():
                 session.update(role="student", pv=pw_version("student_db", shash or ""))
                 _csrf_token()  # ensure session always carries a CSRF token after login
                 session.permanent = True
-                _clear_fail(key)
+                _fails.pop(key, None)
                 log_change("Sign-in", "", f"{role.capitalize()} signed in")
                 return redirect(url_for("records"))
             else:
                 time.sleep(0.5)
                 count += 1
-                _record_fail(key, count, 0 if count < 5 else now + 300)
+                _fails[key] = (0, now + 300) if count >= 5 else (count, 0)
                 log_change("Failed sign-in", "", "Wrong password" + (" (locked for 5 minutes)" if count >= 5 else ""))
                 error = "Wrong username or password." if teachers else "Wrong password."
     return render_template("login.html", page="login", error=error, username=username, has_teachers=bool(teachers))
@@ -308,7 +282,7 @@ def api_login():
         return jsonify(ok=False, error="Password is required."), 400
     teachers = list_teachers()
     key, now = fail_key(), time.time()
-    count, until = _get_fail(key)
+    count, until = _fails.get(key, (0, 0))
     if until > now:
         mins = int((until - now) // 60) + 1
         return jsonify(ok=False, error=f"Too many wrong attempts. Wait {mins} minute(s)."), 429
@@ -321,7 +295,7 @@ def api_login():
                            pv=pw_version("teacher_db", matched_teacher["password_hash"]))
             _csrf_token()  # ensure session always carries a CSRF token after login
             session.permanent = True
-            _clear_fail(key)
+            _fails.pop(key, None)
             log_change("API Sign-in", "", f"Teacher '{matched_teacher['display_name']}' signed in via Mobile App")
             return jsonify(
                 ok=True,
@@ -335,7 +309,7 @@ def api_login():
             )
         time.sleep(0.5)
         count += 1
-        _record_fail(key, count, 0 if count < 5 else now + 300)
+        _fails[key] = (0, now + 300) if count >= 5 else (count, 0)
         log_change("Failed API sign-in", "", "Wrong password" + (" (locked for 5 minutes)" if count >= 5 else ""))
         return jsonify(ok=False, error="Wrong username or password."), 401
     elif verify_student_password(pw):
@@ -354,13 +328,13 @@ def api_login():
         session.update(role="student", pv=pw_version("student_db", shash or ""))
         _csrf_token()  # ensure session always carries a CSRF token after API login
         session.permanent = True
-        _clear_fail(key)
+        _fails.pop(key, None)
         log_change("API Sign-in", "", f"{role.capitalize()} signed in via Mobile App")
         return jsonify(ok=True, **user_info)
     else:
         time.sleep(0.5)
         count += 1
-        _record_fail(key, count, 0 if count < 5 else now + 300)
+        _fails[key] = (0, now + 300) if count >= 5 else (count, 0)
         log_change("Failed API sign-in", "", "Wrong password" + (" (locked for 5 minutes)" if count >= 5 else ""))
         return jsonify(ok=False, error="Wrong username or password."), 401
 

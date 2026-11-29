@@ -1,160 +1,232 @@
 {% extends "base.html" %}
 {% block title %}Sign In · Eclaro Academy · Senparmis Tech Attendance Tracker{% endblock %}
+{% block extra_css %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/eclaro-login-experience.css') }}">
+{% endblock %}
 {% block body %}
-<div class="portal-wrap">
-  <div class="portal-grid">
-    <section class="portal-banner" aria-labelledby="portal-intro-title">
-      <div class="portal-brand-lockup">
-        <img class="portal-logo-img" src="{{ url_for('static', filename='img/eclaro_eagle.jpg') }}" alt="Eclaro Academy Soaring Eagles crest">
-        <div class="portal-brand-copy">
-          <p class="portal-brand-name">Eclaro Academy</p>
-          <p class="portal-brand-subtitle">College Department</p>
+<div class="eclaro-login">
+  <div class="eclaro-ambient" aria-hidden="true">
+    <div class="eclaro-ambient-glow eclaro-glow-one"></div>
+    <div class="eclaro-ambient-glow eclaro-glow-two"></div>
+    <div class="eclaro-orbit eclaro-orbit-one"></div>
+    <div class="eclaro-orbit eclaro-orbit-two"></div>
+    <img
+      class="eclaro-watermark"
+      src="{{ url_for('static', filename='img/eclaro_eagle_watermark.png') }}"
+      alt=""
+      width="455"
+      height="439"
+      fetchpriority="high">
+    <svg class="eclaro-network" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice">
+      <g class="network-lines">
+        <path d="M-80 230 130 150 300 260 480 160 650 270 830 190 1010 285 1210 150 1510 250"/>
+        <path d="M-80 620 150 500 330 650 520 510 700 650 880 500 1060 650 1260 500 1510 620"/>
+        <path d="M130 150 150 500M300 260 330 650M480 160 520 510M650 270 700 650M830 190 880 500M1010 285 1060 650M1210 150 1260 500"/>
+        <path d="M-80 230 330 650M480 160 880 500M830 190 1260 500M150 500 650 270M520 510 1010 285M880 500 1210 150"/>
+      </g>
+      <g class="network-nodes">
+        <circle cx="130" cy="150" r="3"/><circle cx="300" cy="260" r="3"/>
+        <circle cx="480" cy="160" r="3"/><circle cx="650" cy="270" r="3"/>
+        <circle cx="830" cy="190" r="3"/><circle cx="1010" cy="285" r="3"/>
+        <circle cx="1210" cy="150" r="3"/><circle cx="150" cy="500" r="3"/>
+        <circle cx="330" cy="650" r="3"/><circle cx="520" cy="510" r="3"/>
+        <circle cx="700" cy="650" r="3"/><circle cx="880" cy="500" r="3"/>
+        <circle cx="1060" cy="650" r="3"/><circle cx="1260" cy="500" r="3"/>
+      </g>
+    </svg>
+  </div>
+
+  <div class="portal-wrap eclaro-login-wrap">
+    <div class="portal-grid eclaro-login-grid">
+      <section class="portal-banner eclaro-panel eclaro-brand-panel" data-reveal aria-labelledby="eclaro-hero-title">
+        <div class="portal-logo-wrap eclaro-brand-lockup">
+          <span class="eclaro-logo-frame">
+            <img class="portal-logo-img" src="{{ url_for('static', filename='img/eclaro_eagle.jpg') }}" alt="Eclaro Academy Soaring Eagles crest" width="455" height="439" fetchpriority="high">
+          </span>
+          <span class="portal-brand-block">
+            <strong>Eclaro Academy</strong>
+            <span>College Department</span>
+          </span>
         </div>
-      </div>
 
-      <div class="portal-intro">
-        <p class="portal-kicker">ACADEMIC PORTAL</p>
-        <h1 class="portal-title" id="portal-intro-title">Senparmis Tech Attendance Tracker</h1>
-        <p class="portal-desc">
-          A central place to manage class attendance, academic records, and section monitoring.
-        </p>
-      </div>
+        <div class="eclaro-hero-copy" data-reveal>
+          <p class="eclaro-eyebrow">ACADEMIC PORTAL</p>
+          <h1 class="portal-title" id="eclaro-hero-title">Academic records, with clarity.</h1>
+          <p class="portal-desc">
+            Senparmis Tech Attendance Tracker brings class attendance, academic records, and section monitoring together for Eclaro Academy.
+          </p>
+        </div>
 
-      <section class="portal-access" aria-labelledby="portal-access-title">
-        <h2 class="portal-access-heading" id="portal-access-title">Portal access</h2>
-        <ul class="portal-guide-list">
-          <li class="portal-guide-item">
-            <span class="portal-guide-icon" aria-hidden="true">
-              <svg class="lucide" viewBox="0 0 24 24" width="18" height="18" fill="none">
-                <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/>
-                <circle cx="9" cy="7" r="4"/>
-                <path d="M20 8v6M17 11h6"/>
-              </svg>
-            </span>
-            <span class="portal-guide-copy">
-              <strong>Faculty &amp; instructors</strong>
-              <span>Record attendance, manage grades, and maintain academic terms.</span>
-            </span>
-          </li>
-          <li class="portal-guide-item">
-            <span class="portal-guide-icon" aria-hidden="true">
-              <svg class="lucide" viewBox="0 0 24 24" width="18" height="18" fill="none">
-                <circle cx="12" cy="12" r="9"/>
-                <path d="M12 7v5l3 2"/>
-              </svg>
-            </span>
-            <span class="portal-guide-copy">
-              <strong>Section attendance monitors</strong>
-              <span>Take class roll calls and track your assigned section roster.</span>
-            </span>
-          </li>
-          <li class="portal-guide-item">
-            <span class="portal-guide-icon" aria-hidden="true">
-              <svg class="lucide" viewBox="0 0 24 24" width="18" height="18" fill="none">
-                <path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v17H6.5A2.5 2.5 0 0 0 4 22z"/>
-                <path d="M4 5.5v14A2.5 2.5 0 0 1 6.5 17H20"/>
-              </svg>
-            </span>
-            <span class="portal-guide-copy">
-              <strong>Students</strong>
-              <span>View your individual attendance rate and academic history.</span>
-            </span>
-          </li>
-        </ul>
+        <div class="eclaro-access" data-reveal>
+          <h2 class="eclaro-section-label">Who can sign in</h2>
+          <ul class="portal-guide-list">
+            <li class="portal-guide-item">
+              <span class="eclaro-guide-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="19" height="19" fill="none"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6M16 11h6"/></svg>
+              </span>
+              <span class="portal-guide-copy">
+                <strong>Faculty &amp; instructors</strong>
+                <span>Record attendance, manage grades, and maintain academic terms.</span>
+              </span>
+            </li>
+            <li class="portal-guide-item">
+              <span class="eclaro-guide-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="19" height="19" fill="none"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+              </span>
+              <span class="portal-guide-copy">
+                <strong>Section attendance monitors</strong>
+                <span>Take class roll calls and track your assigned section roster.</span>
+              </span>
+            </li>
+            <li class="portal-guide-item">
+              <span class="eclaro-guide-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="19" height="19" fill="none"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v17H6.5A2.5 2.5 0 0 0 4 22z"/><path d="M4 5.5v14A2.5 2.5 0 0 1 6.5 17H20"/></svg>
+              </span>
+              <span class="portal-guide-copy">
+                <strong>Students</strong>
+                <span>View individual attendance rates and academic history.</span>
+              </span>
+            </li>
+          </ul>
+        </div>
+
+        <div class="portal-meta eclaro-institution-meta" data-reveal>
+          <span class="eclaro-meta-label">Institution</span>
+          <strong>Eclaro Academy · Computer Science &amp; IT Programs</strong>
+          <span>Developed by Senparmis Tech</span>
+        </div>
       </section>
 
-      <div class="portal-meta">
-        <span>Institution</span>
-        <strong>Eclaro Academy · Computer Science &amp; IT Programs</strong>
-        <span>Developed by Senparmis Tech</span>
-      </div>
-    </section>
+      <section class="portal-card eclaro-panel eclaro-auth-panel" data-reveal aria-labelledby="portal-signin-title">
+        <header class="portal-card-header">
+          <p class="eclaro-eyebrow">SECURE ACCESS</p>
+          <h2 class="portal-card-title" id="portal-signin-title">Welcome back.</h2>
+          <p class="portal-card-subtitle">
+            {% if has_teachers %}
+            Sign in with your faculty or monitor account, or use your student access key.
+            {% else %}
+            Enter your instructor or student password to continue.
+            {% endif %}
+          </p>
+        </header>
 
-    <section class="portal-card" aria-labelledby="portal-signin-title">
-      <header class="portal-card-header">
-        <p class="portal-kicker portal-card-kicker">ACCOUNT ACCESS</p>
-        <h2 class="portal-card-title" id="portal-signin-title">Sign in</h2>
-        <p class="portal-card-subtitle">
-          {% if has_teachers %}
-          Use your faculty or monitor account, or enter your student access key.
-          {% else %}
-          Enter your instructor or student password to continue.
-          {% endif %}
-        </p>
-      </header>
-
-      {% if error %}
-      <div class="flash err portal-error" role="alert">
-        <svg class="lucide" viewBox="0 0 24 24" width="16" height="16" fill="none">
-          <circle cx="12" cy="12" r="10"/>
-          <line x1="12" y1="8" x2="12" y2="12"/>
-          <line x1="12" y1="16" x2="12.01" y2="16"/>
-        </svg>
-        <span>{{ error }}</span>
-      </div>
-      {% endif %}
-
-      <form class="portal-form" method="post" action="{{ url_for('login') }}">
-        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
-
-        <div class="portal-field">
-          <label for="username">Username / Account ID</label>
-          <input
-            type="text"
-            id="username"
-            name="username"
-            value="{{ username or '' }}"
-            autocomplete="username"
-            autocapitalize="none"
-            spellcheck="false"
-            placeholder="Enter your faculty username"
-            aria-describedby="username-help">
-          <p class="portal-hint" id="username-help">Students: leave this blank and enter your student access key below.</p>
+        {% if error %}
+        <div class="flash err eclaro-login-error" role="alert">
+          <svg class="lucide" viewBox="0 0 24 24" width="16" height="16" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+          <span>{{ error }}</span>
         </div>
+        {% endif %}
 
-        <div class="portal-field">
-          <label for="password">Password or Student Key</label>
-          <div class="portal-password-wrap">
+        <form class="eclaro-login-form" method="post" action="{{ url_for('login') }}">
+          <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+
+          <div class="portal-field">
+            <label for="username">Username / Account ID</label>
             <input
-              type="password"
-              id="password"
-              name="password"
-              autocomplete="current-password"
-              placeholder="Enter your password or access key"
-              required>
-            <button class="portal-password-toggle" type="button" id="passwordToggle" aria-label="Show password" aria-pressed="false">Show</button>
+              type="text"
+              id="username"
+              name="username"
+              value="{{ username or '' }}"
+              autocomplete="username"
+              autocapitalize="none"
+              spellcheck="false"
+              placeholder="Enter your faculty username"
+              aria-describedby="username-help">
+            <p class="portal-hint" id="username-help">Students: leave this blank and enter your student access key below.</p>
           </div>
-        </div>
 
-        <button class="btn primary portal-submit" type="submit">
-          <svg class="lucide" viewBox="0 0 24 24" width="17" height="17" fill="none" aria-hidden="true">
-            <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/>
-            <polyline points="10 17 15 12 10 7"/>
-            <line x1="15" y1="12" x2="3" y2="12"/>
-          </svg>
-          <span>Sign in to portal</span>
-        </button>
-      </form>
+          <div class="portal-field">
+            <label for="password">Password or Student Key</label>
+            <div class="portal-password-wrap">
+              <input
+                type="password"
+                id="password"
+                name="password"
+                autocomplete="current-password"
+                placeholder="Enter your password or access key"
+                required>
+              <button class="portal-password-toggle" type="button" id="passwordToggle" aria-label="Show password" aria-pressed="false">Show</button>
+            </div>
+          </div>
 
-      <p class="portal-support-note">Students use their access key. Faculty and monitors use their assigned account credentials.</p>
-    </section>
+          <button class="btn primary eclaro-submit" type="submit">
+            <svg class="lucide" viewBox="0 0 24 24" width="17" height="17" fill="none" aria-hidden="true"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><polyline points="10 17 15 12 10 7"/><line x1="15" y1="12" x2="3" y2="12"/></svg>
+            <span>Sign in to portal</span>
+          </button>
+        </form>
+
+        <p class="eclaro-auth-note">Students use their access key. Faculty and monitors use their assigned account credentials.</p>
+      </section>
+    </div>
   </div>
 </div>
 
 <script>
-  (() => {
-    const input = document.getElementById('password');
-    const toggle = document.getElementById('passwordToggle');
-    if (!input || !toggle) return;
+(() => {
+  const root = document.documentElement;
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const password = document.getElementById('password');
+  const passwordToggle = document.getElementById('passwordToggle');
 
-    toggle.addEventListener('click', () => {
-      const reveal = input.type === 'password';
-      input.type = reveal ? 'text' : 'password';
-      toggle.textContent = reveal ? 'Hide' : 'Show';
-      toggle.setAttribute('aria-label', reveal ? 'Hide password' : 'Show password');
-      toggle.setAttribute('aria-pressed', String(reveal));
-      input.focus();
+  if (password && passwordToggle) {
+    passwordToggle.addEventListener('click', () => {
+      const reveal = password.type === 'password';
+      password.type = reveal ? 'text' : 'password';
+      passwordToggle.textContent = reveal ? 'Hide' : 'Show';
+      passwordToggle.setAttribute('aria-label', reveal ? 'Hide password' : 'Show password');
+      passwordToggle.setAttribute('aria-pressed', String(reveal));
+      password.focus();
     });
-  })();
+  }
+
+  if (reduceMotion) return;
+
+  root.classList.add('eclaro-motion-ready');
+
+  const revealItems = document.querySelectorAll('[data-reveal]');
+  if ('IntersectionObserver' in window) {
+    const revealObserver = new IntersectionObserver((entries, observer) => {
+      entries.forEach(entry => {
+        if (entry.isIntersecting) {
+          entry.target.classList.add('is-visible');
+          observer.unobserve(entry.target);
+        }
+      });
+    }, { threshold: 0.12, rootMargin: '0px 0px -28px 0px' });
+    revealItems.forEach(item => revealObserver.observe(item));
+  } else {
+    revealItems.forEach(item => item.classList.add('is-visible'));
+  }
+
+  const finePointer = window.matchMedia('(pointer: fine)').matches;
+  const stage = document.querySelector('.eclaro-login');
+  if (!stage || !finePointer) return;
+
+  let frame = 0;
+  let pointerX = 0;
+  let pointerY = 0;
+
+  const updateParallax = () => {
+    frame = 0;
+    stage.style.setProperty('--parallax-x', `${pointerX}px`);
+    stage.style.setProperty('--parallax-y', `${pointerY}px`);
+  };
+
+  window.addEventListener('pointermove', event => {
+    pointerX = ((event.clientX / window.innerWidth) - 0.5) * 12;
+    pointerY = ((event.clientY / window.innerHeight) - 0.5) * 9;
+    if (!frame) frame = requestAnimationFrame(updateParallax);
+  }, { passive: true });
+
+  document.querySelectorAll('.eclaro-panel').forEach(panel => {
+    panel.addEventListener('pointermove', event => {
+      const rect = panel.getBoundingClientRect();
+      panel.style.setProperty('--spot-x', `${event.clientX - rect.left}px`);
+      panel.style.setProperty('--spot-y', `${event.clientY - rect.top}px`);
+      panel.classList.add('has-spotlight');
+    }, { passive: true });
+    panel.addEventListener('pointerleave', () => panel.classList.remove('has-spotlight'));
+  });
+})();
 </script>
 {% endblock %}
