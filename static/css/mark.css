@@ -173,6 +173,17 @@
 .fast-btn.pres:hover {
   background: rgba(34, 197, 94, 0.25);
 }
+.all-present-btn {
+  min-height: 44px;
+  padding: 9px 15px;
+  font-weight: 750;
+}
+.all-present-help {
+  align-self: center;
+  color: var(--muted);
+  font-size: 12px;
+}
+#undoAllPresent[hidden] { display: none !important; }
 
 /* Filter Pills Bar */
 .filter-pills-bar {

@@ -7,9 +7,13 @@ import os
 import sys
 import tempfile
 import hashlib
+import json
+import shutil
+import subprocess
 from datetime import date
 from concurrent.futures import ThreadPoolExecutor
 
+import pytest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 _tmp = tempfile.mkdtemp(prefix="attendance_test_")
 os.environ["ATTENDANCE_DATA_DIR"] = _tmp
@@ -27,6 +31,129 @@ app = flask_app.app
 # so that verify_student_password and verify_teacher work without env var fallbacks.
 teacher = store.create_teacher("admin", "Administrator", "teacherpass1", is_admin=True)
 store.set_student_password("studentpass1")
+
+_NODE = shutil.which("node")
+_MARK_HARNESS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                             "tests", "mark_page_harness.js")
+_MARK_JS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                        "static", "js", "mark.js")
+
+
+def _run_mark_page_harness(students, date_iso, draft=None, action=""):
+    options = {"students": students, "subject": "MMW", "section": "BSCS-1A",
+               "date": date_iso, "draft": draft, "action": action}
+    result = subprocess.run([_NODE, _MARK_HARNESS, _MARK_JS, json.dumps(options)],
+                            check=True, capture_output=True, text=True)
+    return json.loads(result.stdout)
+
+
+@pytest.mark.skipif(_NODE is None, reason="node is not installed")
+def test_browser_mark_page_starts_unmarked_preserves_saved_marks_and_restores_drafts():
+    client = _teacher_api_client()
+    empty_date = "2041-05-18"
+    page = client.get(f"/mark?subject=MMW&section=BSCS-1A&date={empty_date}").get_data(as_text=True)
+    roster = json.loads(page.split("const students = ", 1)[1].split(";", 1)[0])
+    assert roster and all(student["code"] == "" for student in roster)
+    api_roster = client.get(f"/api/mark?subject=MMW&date={empty_date}").get_json()["students"]
+    assert api_roster and all(student["code"] == "p" for student in api_roster)
+
+    fresh = _run_mark_page_harness(roster, empty_date)
+    assert fresh["codes"] == [""] * len(roster)
+    assert fresh["statuses"] == ["Unmarked"] * len(roster)
+
+    roll_call = _run_mark_page_harness(roster, empty_date, action="roll")
+    assert roll_call["rollLabel"] == "Not marked yet"
+
+    saved_date = "2041-05-19"
+    saved = post_with_csrf(client, "/api/save", json={
+        "subject": "MMW", "section": "BSCS-1A", "date": saved_date, "base_version": 0,
+        "topic": "Saved marks",
+        "marks": [{"name": roster[0]["name"], "row": roster[0]["row"], "code": "x"}],
+    })
+    assert saved.status_code == 200
+    saved_page = client.get(
+        f"/mark?subject=MMW&section=BSCS-1A&date={saved_date}").get_data(as_text=True)
+    saved_roster = json.loads(saved_page.split("const students = ", 1)[1].split(";", 1)[0])
+    assert saved_roster[0]["code"] == "x"
+    assert all(student["code"] == "" for student in saved_roster[1:])
+
+    draft = {
+        "students": [{"row": student["row"], "name": student["name"],
+                      "code": "l" if index == 0 else ""}
+                     for index, student in enumerate(roster)],
+        "topic": "Draft topic", "timestamp": 9999999999999, "base_version": 0,
+    }
+    restored = _run_mark_page_harness(roster, empty_date, draft=draft)
+    assert restored["codes"] == ["l"] + [""] * (len(roster) - 1)
+    assert restored["statuses"] == ["Late"] + ["Unmarked"] * (len(roster) - 1)
+
+
+@pytest.mark.skipif(_NODE is None, reason="node is not installed")
+def test_all_present_undo_restores_previous_marks_and_expires_after_a_mark_change():
+    roster = [{"row": 1, "name": "Student A", "code": ""},
+              {"row": 2, "name": "Student B", "code": "x"}]
+    undone = _run_mark_page_harness(roster, "2041-05-20", action="undo")
+    assert undone["afterAllPresent"] == ["p", "p"]
+    assert undone["undoWasVisible"] is True
+    assert undone["codes"] == ["", "x"]
+    assert undone["undoHidden"] is True
+
+    expired = _run_mark_page_harness(roster, "2041-05-20", action="undoThenChange")
+    assert expired["undoWasVisible"] is True
+    assert expired["undoHidden"] is True
+    assert expired["codes"] == ["x", "p"]
+
+    saved = _run_mark_page_harness(roster, "2041-05-20", action="undoAfterSave")
+    assert saved["undoHidden"] is True
+
+
+def test_mark_page_save_prompts_explain_unmarked_attendance_and_all_present():
+    with open(_MARK_JS, encoding="utf-8") as fh:
+        source = fh.read()
+    assert "${unmarked} students are unmarked. They won't count in attendance rates, but printed sheets show them as Present. Save anyway?" in source
+    assert "No students have been marked yet. Mark attendance or choose All Present before saving." in source
+    with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                           "templates", "mark.html"), encoding="utf-8") as fh:
+        template = fh.read()
+    assert 'id="allP"' in template and "Mark everyone Present" in template
+    assert 'id="undoAllPresent"' in template and "Undo All Present" in template
+    assert "item.badge.textContent = code ? CODE_NAMES[code] : 'Unmarked';" in source
+    assert "CODE_NAMES = { p: 'Present'" in source
+
+
+def test_saving_partial_marks_stores_blanks_without_changing_unmarked_student_rates_and_print_warns():
+    client = _teacher_api_client()
+    subject, section = "MMW", "BSCS-1A"
+    day_before, partial_day = "2041-06-15", "2041-06-16"
+    roster = store.load_period_data(subject, section)["students"]
+    absent = next(student for student in roster if student["name"] == "Sample Student B")
+    first = post_with_csrf(client, "/api/save", json={
+        "subject": subject, "section": section, "date": day_before, "base_version": 0,
+        "marks": [{"row": absent["row"], "name": absent["name"], "code": "x"}],
+    })
+    assert first.status_code == 200
+    before = next(stat for stat in store.student_stats(store.load_period_data(subject, section))
+                  if stat["name"] == absent["name"])
+
+    marks = [{"row": student["row"], "name": student["name"],
+              "code": "" if student["name"] == absent["name"] else "p",
+              "clear": student["name"] == absent["name"]}
+             for student in roster]
+    saved = post_with_csrf(client, "/api/save", json={
+        "subject": subject, "section": section, "date": partial_day, "base_version": 0,
+        "marks": marks,
+    })
+    assert saved.status_code == 200
+    period_data = store.load_period_data(subject, section)
+    day = next(item for item in period_data["dates"] if item["date"].isoformat() == partial_day)
+    assert period_data["cells"].get((absent["row"], day["col"]), "") == ""
+    after = next(stat for stat in store.student_stats(period_data) if stat["name"] == absent["name"])
+    assert (after["p"], after["x"], after["total"], after["rate"]) == (
+        before["p"], before["x"], before["total"], before["rate"])
+
+    printed = client.get(f"/print?subject={subject}&section={section}").get_data(as_text=True)
+    assert "Check before printing" in printed
+    assert f"6/16: 1" in printed
 
 
 def _teacher_client(password="teacherpass1"):

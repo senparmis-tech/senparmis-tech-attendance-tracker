@@ -26,6 +26,7 @@ let attendanceVersion = initialVersion;
 let legacyDraft = false;
 let legacySaveConfirmed = false;
 let conflictPayload = null;
+let allPresentUndoCodes = null;
 let rollCallStartTime = Date.now();
 let studentStartTime = Date.now();
 let gestureStartX = 0;
@@ -59,6 +60,7 @@ const els = {
   rcStats: document.getElementById('doneStatsSummary'),
   mobileDock: document.getElementById('mobileDock'),
   dockCounts: document.getElementById('dockCounts'),
+  undoAllPresent: document.getElementById('undoAllPresent'),
 };
 
 // --- Utility: Haptics ---
@@ -400,21 +402,45 @@ els.btnRoll.addEventListener('click', () => setMode('roll'));
 
 // --- List View Actions ---
 function selectCode(index, code) {
+  if (els.saveBtn.disabled) return;
   if (students[index].code === code) return;
+  clearAllPresentUndo();
   students[index].code = code;
   dirty = true;
   paint();
   haptic('medium');
 }
-document.getElementById('allP').addEventListener('click', () => {
+
+function clearAllPresentUndo() {
+  allPresentUndoCodes = null;
+  if (els.undoAllPresent) els.undoAllPresent.hidden = true;
+}
+
+function markAllPresent() {
+  if (els.saveBtn.disabled) return;
   haptic('success');
+  allPresentUndoCodes = students.map(s => s.code || '');
   students.forEach(s => s.code = 'p');
+  if (els.undoAllPresent) els.undoAllPresent.hidden = false;
   dirty = true;
   paint();
-  toast('All marked Present', 'ok');
+  toast('Everyone is marked Present. You can undo this until you change a mark or save.', 'ok');
+}
+
+document.getElementById('allP').addEventListener('click', markAllPresent);
+if (els.undoAllPresent) els.undoAllPresent.addEventListener('click', () => {
+  if (!allPresentUndoCodes || els.saveBtn.disabled) return;
+  students.forEach((s, i) => { s.code = allPresentUndoCodes[i] || ''; });
+  clearAllPresentUndo();
+  dirty = true;
+  paint();
+  toast('Previous marks restored.', 'ok');
 });
+
 document.getElementById('clearAll').addEventListener('click', () => {
+  if (els.saveBtn.disabled) return;
   if (!confirm('Clear all attendance marks for this date?')) return;
+  clearAllPresentUndo();
   haptic('warning');
   students.forEach(s => s.code = '');
   dirty = true;
@@ -479,7 +505,9 @@ document.querySelectorAll('.rc-big-btn').forEach(btn => {
 });
 
 function handleRollSelect(code) {
+  if (els.saveBtn.disabled) return;
   haptic('medium');
+  clearAllPresentUndo();
   students[curRollIndex].code = code;
   dirty = true;
   curRollIndex++;
@@ -565,11 +593,11 @@ if (els.topic) {
 async function saveAttendance(silent = false) {
   const unmarked = students.filter(s => !s.code).length;
   if (unmarked === students.length && !wasRecorded) {
-    if (!silent) toast('No students marked yet. Mark at least one first.', 'err');
+    if (!silent) toast('No students have been marked yet. Mark attendance or choose All Present before saving.', 'err');
     return false;
   }
   if (unmarked > 0 && !silent) {
-    if (!confirm(`${unmarked} student${unmarked > 1 ? 's are' : ' is'} unmarked. Save anyway?`)) return false;
+    if (!confirm(`${unmarked} students are unmarked. They won't count in attendance rates, but printed sheets show them as Present. Save anyway?`)) return false;
   }
 
   if (legacyDraft && !legacySaveConfirmed) {
@@ -584,6 +612,7 @@ async function saveAttendance(silent = false) {
   }
 
   els.saveBtn.disabled = true;
+  if (els.undoAllPresent && allPresentUndoCodes) els.undoAllPresent.disabled = true;
   if (els.saveText) els.saveText.textContent = 'Saving...';
 
   const payload = {
@@ -612,6 +641,7 @@ async function saveAttendance(silent = false) {
       attendanceVersion = data.version;
       dirty = false;
       wasRecorded = true;
+      clearAllPresentUndo();
       clearDraft();
       haptic('success');
       if (!silent) toast('Attendance saved to school records.', 'ok');
@@ -638,6 +668,7 @@ async function saveAttendance(silent = false) {
     return false;
   } finally {
     els.saveBtn.disabled = false;
+    if (els.undoAllPresent) els.undoAllPresent.disabled = false;
     paint();
   }
 }
@@ -732,6 +763,7 @@ function applyServerAttendance(serverState) {
 
 async function sendAttendance(payload) {
   els.saveBtn.disabled = true;
+  if (els.undoAllPresent && allPresentUndoCodes) els.undoAllPresent.disabled = true;
   if (els.saveText) els.saveText.textContent = 'Saving...';
   try {
     const res = await fetch(saveUrl, {
@@ -748,6 +780,7 @@ async function sendAttendance(payload) {
     attendanceVersion = data.version;
     dirty = false;
     wasRecorded = true;
+    clearAllPresentUndo();
     clearDraft();
     if (els.saveDot) els.saveDot.classList.remove('dirty');
     if (els.saveText) els.saveText.textContent = isOnline ? 'Save to school records' : 'Save on this device';
@@ -760,6 +793,7 @@ async function sendAttendance(payload) {
     return false;
   } finally {
     els.saveBtn.disabled = false;
+    if (els.undoAllPresent) els.undoAllPresent.disabled = false;
     paint();
   }
 }

@@ -151,10 +151,12 @@ document.getElementById('dateIn').onchange = e => {
       <button type="button" id="clearSearch" class="search-clear-btn" style="display:none" aria-label="Clear search">✕</button>
     </div>
     <div class="fast-actions-wrap">
-      <button class="btn fast-btn pres" type="button" id="allP">
+      <button class="btn primary all-present-btn" type="button" id="allP" aria-describedby="allPresentHelp">
         <svg class="lucide" viewBox="0 0 24 24" width="13" height="13" fill="none"><path d="M20 6 9 17l-5-5"/></svg>
-        <span>All Present</span>
+        <span>Mark everyone Present</span>
       </button>
+      <button class="btn fast-btn" type="button" id="undoAllPresent" hidden>Undo All Present</button>
+      <span id="allPresentHelp" class="all-present-help">This marks every student Present.</span>
       <button class="btn fast-btn" type="button" id="clearAll">
         <svg class="lucide" viewBox="0 0 24 24" width="13" height="13" fill="none"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
         <span>Reset</span>

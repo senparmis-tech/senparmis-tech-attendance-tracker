@@ -274,7 +274,7 @@ def mark():
         col = next((x["col"] for x in sd["dates"] if x["date"] == d), None) if d else None
         topic = next((x["topic"] for x in sd["dates"] if x["date"] == d), "") if d else ""
         ctx["students"] = [{"row": s["row"], "name": s["name"],
-                            "code": (sd["cells"].get((s["row"], col), "") if col else "") or "p"}
+                            "code": (sd["cells"].get((s["row"], col), "") if col else "")}
                            for s in sd["students"]]
         version = get_session_versions(subject, section, [d.isoformat()])[d.isoformat()] if d else 0
         ctx.update(recorded=col is not None, topic=topic, version=version,
