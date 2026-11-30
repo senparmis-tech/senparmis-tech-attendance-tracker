@@ -427,7 +427,8 @@
     }
   </script>
 
-  <!-- Service Worker Registration -->
+  <!-- Service Worker: the only registration, at the site root so it can control scope "/" -->
+  {% if offline_enabled %}
   <script>
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.addEventListener('message', event => {
@@ -437,12 +438,29 @@
         }
       });
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('{{ url_for('static', filename='sw.js') }}', { scope: '/' })
+        navigator.serviceWorker.register('/sw.js', { scope: '/' })
           .then(reg => console.log('SW registered:', reg.scope))
           .catch(err => console.log('SW registration failed:', err));
       });
     }
   </script>
+  {% else %}
+  <script>
+    // Offline features are switched off. A 404 for /sw.js is not enough: a worker installed by
+    // an earlier version would keep running and could still answer from its caches, so remove
+    // every registration and delete every cache on the next page load.
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.getRegistrations()
+        .then(regs => regs.forEach(reg => reg.unregister()))
+        .catch(() => {});
+    }
+    if (window.caches) {
+      caches.keys()
+        .then(keys => keys.forEach(key => caches.delete(key)))
+        .catch(() => {});
+    }
+  </script>
+  {% endif %}
 
   {% block extra_js %}{% endblock %}
 </body>

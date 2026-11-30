@@ -662,12 +662,7 @@ listContainer.addEventListener('touchend', () => {
   delete listContainer.dataset.pullReady;
 }, { passive: true });
 
-// --- Service Worker Registration ---
-if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('/static/sw.js', { scope: '/' })
-    .then(reg => console.log('SW registered:', reg.scope))
-    .catch(err => console.log('SW registration failed:', err));
-}
+// The service worker is registered once, from base.html, at /sw.js.
 
 // --- Initialize ---
 paint();

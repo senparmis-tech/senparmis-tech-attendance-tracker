@@ -60,8 +60,9 @@ Goal: one registration, `/sw.js`, scope `/`, correct headers.
 Plan:
 
 - Add a tiny top-level route (`GET /sw.js`) that returns the worker source with
-  `Content-Type: text/javascript; charset=utf-8`, `Cache-Control: no-cache`, and
-  `Service-Worker-Allowed: /`. Keep the source in `static/js/sw.js` and have the route send
+  `Content-Type: text/javascript`, `Service-Worker-Allowed: /`, and no-cache cache headers
+  (the app-wide `after_request` policy currently forces `Cache-Control: no-store`, which is
+  stricter and also fine). Keep the source in `static/js/sw.js` and have the route send
   it, rather than keeping a second copy that can drift.
 - Register exactly once, from `base.html`, at `/sw.js` with `{scope: '/'}`. Remove the
   duplicate registration in `mark.js`.

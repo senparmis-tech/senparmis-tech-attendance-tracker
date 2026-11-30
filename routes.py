@@ -13,9 +13,9 @@ from datetime import date, datetime, timedelta
 from flask import flash, g, jsonify, redirect, render_template, request, send_file, url_for
 
 from ai_scan import AIError, call_ai, get_api_key, normalize_scan, provider_of
-from config import (API_KEY_FILE, DB_FILE, LOG_FILE, LOW_RATE, MAX_CSV,
-                    MAX_IMAGES, MAX_UPLOAD, MEET_PRESENT_PCT, SUBJECT_IMG_DIR,
-                    XLSX)
+from config import (API_KEY_FILE, BASE_DIR, DB_FILE, LOG_FILE, LOW_RATE, MAX_CSV,
+                    MAX_IMAGES, MAX_UPLOAD, MEET_PRESENT_PCT, OFFLINE_ENABLED,
+                    SUBJECT_IMG_DIR, XLSX)
 from helpers import image_kind, image_ok_for
 from excel_io import build_workbook
 from store import (FileLocked, add_grade_item, add_section, add_students,
@@ -36,6 +36,12 @@ from web import app
 
 LOCKED_MSG = ("The database is busy right now, so the change was not saved. "
               "Wait a few seconds and try again.")
+
+
+@app.context_processor
+def inject_offline_flag():
+    """Templates register (or tear down) the service worker according to the offline switch."""
+    return {"offline_enabled": OFFLINE_ENABLED}
 
 
 def make_tabs(subjects, current, endpoint, **extra):
@@ -96,6 +102,23 @@ def handle_locked(_e):
         return jsonify(ok=False, error=LOCKED_MSG), 423
     flash(LOCKED_MSG, "err")
     return redirect(request.referrer or url_for("dashboard"))
+
+
+@app.route("/sw.js")
+def service_worker():
+    """Serve the service worker from the site root so it can control the whole site.
+
+    A worker fetched from /static/js/ could only control that folder. This route serves the
+    same file (one copy, no drift) and allows a scope of "/" via Service-Worker-Allowed.
+    The offline switch turns it into a 404.
+    """
+    if not OFFLINE_ENABLED:
+        return "Not found", 404
+    resp = send_file(os.path.join(BASE_DIR, "static", "js", "sw.js"),
+                     mimetype="text/javascript")
+    resp.headers["Cache-Control"] = "no-cache"
+    resp.headers["Service-Worker-Allowed"] = "/"
+    return resp
 
 
 @app.route("/")

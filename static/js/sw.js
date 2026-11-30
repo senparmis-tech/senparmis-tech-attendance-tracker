@@ -1,23 +1,26 @@
 // ============================================================================
 // SENPARMIS TECH ATTENDANCE TRACKER — SERVICE WORKER
-// Offline-first attendance marking with background sync
+// Caches public static files only. Page HTML and API responses are never cached:
+// they contain class rosters and per-user data, and a shared device must not keep them.
+// Static files are fetched network-first; the cache is only the fallback when the
+// network fails, so an updated file replaces the copy held on the device.
 // ============================================================================
 
-const CACHE_NAME = 'attendance-v4-csrf';
+const CACHE_NAME = 'attendance-static-v5';
+// Public, non-personal files only. Every entry must exist (HTTP 200) or install fails.
 const STATIC_ASSETS = [
-  '/',
   '/static/css/app.css',
   '/static/css/mark.css',
   '/static/js/mark.js',
-  '/manifest.json',
+  '/static/manifest.json',
 ];
 
-const CACHE_STRATEGIES = {
-  // Network first, fallback to cache
-  networkFirst: ['/mark', '/scan', '/records', '/students', '/lookup', '/dashboard'],
-  // Cache first for static assets
-  cacheFirst: ['/static/', '/manifest.json'],
-};
+// The only cacheable requests are same-origin GETs served from /static/.
+function isCacheableStatic(request, url) {
+  return request.method === 'GET'
+    && url.origin === location.origin
+    && url.pathname.startsWith('/static/');
+}
 
 self.addEventListener('install', event => {
   event.waitUntil(
@@ -28,53 +31,26 @@ self.addEventListener('install', event => {
 
 self.addEventListener('activate', event => {
   event.waitUntil(
-    caches.keys().then(keys =>
-      Promise.all(keys.filter(k => k !== CACHE_NAME).map(k => caches.delete(k)))
-    )
+    caches.keys()
+      .then(keys => Promise.all(keys.filter(k => k !== CACHE_NAME).map(k => caches.delete(k))))
+      .then(() => self.clients.claim())
   );
-  self.clients.claim();
 });
 
 self.addEventListener('fetch', event => {
-  const url = new URL(event.request.url);
-
-  // Skip non-GET requests
-  if (event.request.method !== 'GET') return;
-
-  // Skip cross-origin
-  if (url.origin !== location.origin) return;
-
-  // API routes - network only (don't cache POST/attendance saves)
-  if (url.pathname.startsWith('/api/') || url.pathname.includes('/save') || url.pathname.includes('/import')) {
+  let url;
+  try {
+    url = new URL(event.request.url);
+  } catch (e) {
     return;
   }
 
-  // Determine strategy
-  const isStatic = CACHE_STRATEGIES.cacheFirst.some(p => url.pathname.startsWith(p));
-  const isNetworkFirst = CACHE_STRATEGIES.networkFirst.some(p => url.pathname.startsWith(p));
+  // Everything that is not a public static file goes straight to the network: no page HTML,
+  // no /api/ responses, no cross-origin requests, no POSTs.
+  if (!isCacheableStatic(event.request, url)) return;
 
-  if (isStatic) {
-    event.respondWith(cacheFirst(event.request));
-  } else if (isNetworkFirst || url.pathname === '/') {
-    event.respondWith(networkFirst(event.request));
-  }
+  event.respondWith(networkFirst(event.request));
 });
-
-async function cacheFirst(request) {
-  const cached = await caches.match(request);
-  if (cached) return cached;
-
-  try {
-    const response = await fetch(request);
-    if (response.ok) {
-      const cache = await caches.open(CACHE_NAME);
-      cache.put(request, response.clone());
-    }
-    return response;
-  } catch (e) {
-    return new Response('Offline', { status: 503 });
-  }
-}
 
 async function networkFirst(request) {
   try {
@@ -85,13 +61,9 @@ async function networkFirst(request) {
     }
     return response;
   } catch (e) {
+    // Only when the network fails does the cached copy get used.
     const cached = await caches.match(request);
     if (cached) return cached;
-
-    // Return offline page for navigation requests
-    if (request.mode === 'navigate') {
-      return caches.match('/') || new Response('Offline', { status: 503 });
-    }
     return new Response('Offline', { status: 503 });
   }
 }
