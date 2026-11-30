@@ -6,8 +6,9 @@
 // enrollment ids are stored, as the plan allows.
 (function () {
   var DB_NAME = 'AttendanceOffline';
-  var DB_VERSION = 1;
+  var DB_VERSION = 2;
   var STORE = 'prepared';
+  var MARKS_STORE = 'marks';
   var RECORD_ID = 'prepared';
   var LOGOUT_EVENT = 'attendance-offline-logout';
 
@@ -17,6 +18,7 @@
       request.onupgradeneeded = function (event) {
         var db = event.target.result;
         if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE, { keyPath: 'id' });
+        if (!db.objectStoreNames.contains(MARKS_STORE)) db.createObjectStore(MARKS_STORE, { keyPath: 'key' });
       };
       request.onsuccess = function () {
         var db = request.result;
@@ -77,6 +79,9 @@
         var db = event.target.result;
         if (!db.objectStoreNames.contains(STORE)) {
           db.createObjectStore(STORE, { keyPath: 'id' });
+        }
+        if (!db.objectStoreNames.contains(MARKS_STORE)) {
+          db.createObjectStore(MARKS_STORE, { keyPath: 'key' });
         }
       };
       request.onsuccess = function () { resolve(request.result); };

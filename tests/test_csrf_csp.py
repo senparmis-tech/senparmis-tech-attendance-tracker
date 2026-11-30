@@ -64,7 +64,7 @@ CSRF_REQUIRED = frozenset({
     "periods_edit", "periods_lock", "periods_unlock", "preview_monitor", "sections_add",
     "sections_delete", "sections_rename", "students_add", "students_profile", "students_remove",
     "subjects_add", "subjects_archive", "subjects_delete", "subjects_delete_image",
-    "subjects_rename", "subjects_unarchive", "subjects_upload_image", "teachers_add",
+    "subjects_rename", "subjects_unarchive", "subjects_upload_image", "teachers_add", "logout",
     "teachers_assign_subject", "teachers_delete", "teachers_password",
 })
 

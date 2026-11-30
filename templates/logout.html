@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}Sign Out · Eclaro Academy Attendance Tracker{% endblock %}
+{% block body %}
+<section class="card" id="offlineLogout" data-account-id="{{ account_id }}"
+         aria-labelledby="logoutTitle" style="max-width:620px;margin:0 auto">
+  <h1 id="logoutTitle" style="margin-top:0">Before signing out</h1>
+  <p id="logoutLoading" class="muted" role="status" aria-live="polite">
+    Checking this device for unsynced offline marks…
+  </p>
+  <div id="logoutChoices" hidden>
+    <p id="logoutCount" style="font-weight:650"></p>
+    <p>Choose what to do with these marks. Export keeps the local copy; Discard removes it before signing out.</p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin:16px 0">
+      <button type="button" class="btn secondary" id="logoutSync">Sync</button>
+      <button type="button" class="btn primary" id="logoutExport">Export</button>
+      <button type="button" class="btn danger" id="logoutDiscard">Discard</button>
+      <a class="btn" id="staySignedIn" href="{{ url_for('dashboard') if role == 'teacher' else url_for('records') }}">Stay signed in</a>
+    </div>
+    <p id="syncAvailability" class="muted"></p>
+    <p id="logoutMessage" role="status" aria-live="polite" class="muted"></p>
+  </div>
+  <p id="logoutError" role="alert" hidden></p>
+  <form id="logoutForm" method="post" action="{{ url_for('logout') }}" hidden>
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+  </form>
+</section>
+{% endblock %}
+{% block extra_js %}
+<script src="{{ url_for('static', filename='js/offline_prepare.js') }}"></script>
+<script src="{{ url_for('static', filename='js/offline_logout.js') }}"></script>
+{% endblock %}

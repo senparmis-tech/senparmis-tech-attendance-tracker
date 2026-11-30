@@ -23,6 +23,27 @@
               overflow-wrap: anywhere; }
     a.retry { display: inline-block; text-decoration: none; font-weight: 700; color: #fff;
               background: #0f172a; padding: 9px 14px; border-radius: 9px; font-size: 14px; }
+    .section-head { margin: 20px 0 8px; padding-top: 16px; border-top: 1px solid #e2e8f0; }
+    .section-head h2 { margin: 0; font-size: 19px; overflow-wrap: anywhere; }
+    .section-meta, .subtle { color: #64748b; font-size: 13px; margin: 4px 0; }
+    .read-only { padding: 10px 12px; border: 1px solid #fed7aa; border-radius: 9px;
+                 background: #fff7ed; color: #7c2d12; font-size: 13px; }
+    .student-list { list-style: none; padding: 0; margin: 12px 0; }
+    .student-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(145px, 190px);
+                   gap: 12px; align-items: center; padding: 10px 0;
+                   border-bottom: 1px solid #e2e8f0; }
+    .student-name { font-weight: 650; overflow-wrap: anywhere; }
+    .student-row select { width: 100%; min-height: 44px; border: 1px solid #cbd5e1;
+                          border-radius: 8px; padding: 8px 10px; background: #fff;
+                          color: #0f172a; font: inherit; }
+    .student-row select:focus-visible, a.retry:focus-visible {
+      outline: 3px solid #2858c7; outline-offset: 2px;
+    }
+    .student-row select:disabled { opacity: .78; }
+    [hidden] { display: none !important; }
+    @media (max-width: 480px) {
+      .student-row { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+    }
     @media (max-width: 380px) {
       .card { padding: 20px; border-radius: 12px; }
       h1 { font-size: 20px; }
@@ -30,6 +51,10 @@
     @media (prefers-color-scheme: dark) {
       body { background: #070d18; color: #e2e8f0; }
       .card { background: #0f172a; border-color: #1e293b; }
+      .section-head, .student-row { border-color: #1e293b; }
+      .section-meta, .subtle { color: #94a3b8; }
+      .read-only { background: #2a1a0b; border-color: #7c3a12; color: #fed7aa; }
+      .student-row select { background: #172439; border-color: #334155; color: #e2e8f0; }
       p { color: #cbd5e1; }
       .notice { background: #2a1a0b; border-color: #7c3a12; color: #fed7aa; }
       a.retry { background: #e2e8f0; color: #0f172a; }
@@ -37,16 +62,28 @@
   </style>
 </head>
 <body>
-  <main class="card">
+  <main class="card" id="offlineApp" aria-labelledby="offlineTitle">
     <div class="kicker">No connection</div>
-    <h1>You are offline</h1>
-    <p>This page is the offline start screen. The site needs a connection to open a page that
-       shows class records.</p>
-    <p>Offline marking will appear here once a section has been prepared on this device while
-       online. Nothing has been prepared yet.</p>
+    <h1 id="offlineTitle">Offline attendance</h1>
+    <p id="offlineLoading" role="status" aria-live="polite">Loading this device's prepared section…</p>
+    <p id="offlineEmpty" hidden>No section is prepared on this device. While online, open Mark and
+       choose <b>Prepare for offline</b>.</p>
+    <section id="preparedSection" hidden aria-labelledby="preparedSubject">
+      <div class="section-head">
+        <h2 id="preparedSubject"></h2>
+        <p class="section-meta">Section <span id="preparedSectionName"></span></p>
+        <p class="subtle">Today · <time id="classDate"></time> · Prepared <time id="preparedDate"></time></p>
+      </div>
+      <p id="expiredNotice" class="read-only" hidden></p>
+      <p id="legacyDraftNotice" class="read-only" hidden></p>
+      <ul id="studentList" class="student-list" aria-label="Prepared students"></ul>
+      <p id="marksStatus" class="subtle" role="status" aria-live="polite"></p>
+      <p class="subtle">Changes are saved on this device only. Sync is not available yet.</p>
+    </section>
+    <p id="offlineError" role="alert" hidden></p>
     <div class="notice">
       Not for shared devices. Anything prepared for offline use can be read by anyone holding
-      this phone. Sign out and clear offline data when you finish.
+      this phone. Choose Export or Discard before signing out if you have unsynced marks.
     </div>
     <a class="retry" href="/">Try again</a>
   </main>

@@ -136,9 +136,9 @@ def fail_key():
     return remote
 
 
-PUBLIC_ENDPOINTS = {"login", "logout", "static", "subject_image", "api_login", "setup",
+PUBLIC_ENDPOINTS = {"login", "static", "subject_image", "api_login", "setup",
                     "service_worker", "offline"}
-STUDENT_ENDPOINTS = {"records", "api_records", "api_me", "api_logout"}
+STUDENT_ENDPOINTS = {"records", "api_records", "api_me", "api_logout", "logout"}
 MONITOR_ALLOWED_ENDPOINTS = {
     "dashboard",
     "api_dashboard",
@@ -161,6 +161,7 @@ MONITOR_ALLOWED_ENDPOINTS = {
     "preview_monitor",
     "api_me",
     "api_logout",
+    "logout",
 }
 
 
@@ -347,8 +348,10 @@ def login():
     return render_template("login.html", page="login", error=error, username=username, has_teachers=bool(teachers))
 
 
-@app.route("/logout")
+@app.route("/logout", methods=["GET", "POST"])
 def logout():
+    if request.method == "GET":
+        return render_template("logout.html", page="logout", account_id=g.teacher_id or "")
     session.clear()
     return render_template("login.html", page="login", error=None, username="",
                            has_teachers=bool(list_teachers()), clear_offline=True)

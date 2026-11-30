@@ -34,6 +34,7 @@ PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SW_SOURCE = os.path.join(PROJECT_ROOT, "static", "js", "sw.js")
 PREPARE_JS = os.path.join(PROJECT_ROOT, "static", "js", "offline_prepare.js")
 PREPARE_HARNESS = os.path.join(PROJECT_ROOT, "tests", "offline_prepare_harness.js")
+CLEAR_HARNESS = os.path.join(PROJECT_ROOT, "tests", "offline_clear_harness.js")
 NODE = shutil.which("node")
 
 PASSWORDS = {
@@ -297,11 +298,27 @@ def test_replacement_warns_about_existing_attendance_drafts():
 
 
 def test_logout_page_runs_prepared_record_cleanup():
-    response = _client("prep_owner").get("/logout")
+    client = _client("prep_owner")
+    response = client.get("/logout")
     assert response.status_code == 200
     html = response.get_data(as_text=True)
-    assert "clearPreparedOffline" in html
+    assert 'id="logoutChoices"' in html
+    assert 'id="logoutSync"' in html
+    assert 'id="logoutExport"' in html
+    assert 'id="logoutDiscard"' in html
     assert "offline_prepare.js" in html
+    with client.session_transaction() as sess:
+        assert sess.get("role") == "teacher", "GET logout must not end the session before a choice"
+
+
+def test_logout_post_ends_session_after_the_choice_page():
+    client = _client("prep_owner")
+    client.get("/logout")
+    with client.session_transaction() as sess:
+        csrf = sess.get("_csrf_token")
+    response = client.post("/logout", data={"_csrf_token": csrf})
+    assert response.status_code == 200
+    assert client.get("/api/me").status_code == 401
 
 
 def test_expired_session_is_unauthorized_for_roster_cleanup_path():
@@ -315,3 +332,25 @@ def test_login_page_checks_expired_session_and_clears_prepared_record():
     assert "window.clearPreparedOffline()" in html
     with open(PREPARE_JS, encoding="utf-8") as fh:
         assert "fetch('/api/me'" in fh.read()
+
+
+@pytest.mark.skipif(NODE is None, reason="node is not installed")
+@pytest.mark.parametrize("mode", [
+    "roster401", "roster403", "expiry401", "expiry403", "broadcast", "storage",
+    "prepared-clear", "remove",
+])
+def test_prepared_roster_cleanup_never_deletes_unsynced_marks(mode):
+    result = subprocess.run([NODE, CLEAR_HARNESS, PREPARE_JS, mode], check=True,
+                            capture_output=True, text=True)
+    data = json.loads(result.stdout)
+    assert data["marks"] == [{"key": "mark-1", "accountId": "account-1", "code": "p"}]
+    assert data["prepared"] is False
+
+
+def test_export_path_keeps_local_marks_until_explicit_discard():
+    with open(os.path.join(PROJECT_ROOT, "static", "js", "offline_logout.js"), encoding="utf-8") as fh:
+        source = fh.read()
+    export_path = source.split("function downloadExport()", 1)[1].split("syncButton.addEventListener", 1)[0]
+    discard_path = source.split("discardButton.addEventListener('click'", 1)[1].split("function updateSyncState", 1)[0]
+    assert "clearAccountMarks" not in export_path
+    assert "clearAccountMarks()" in discard_path

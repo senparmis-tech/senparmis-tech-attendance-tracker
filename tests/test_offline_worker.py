@@ -111,6 +111,8 @@ def test_offline_shell_is_public_and_carries_no_data():
     assert r.status_code == 200, "the shell must be reachable without signing in"
     assert "text/html" in r.headers.get("Content-Type", "")
     html = r.get_data(as_text=True)
+    assert 'id="offlineApp"' in html
+    assert "/static/js/offline.js" in html
     assert "not for shared devices" in html.lower()
     lowered = html.lower()
     for leaked in ("sample student", "college algebra", "mmw", "csrf", "sw_admin",
