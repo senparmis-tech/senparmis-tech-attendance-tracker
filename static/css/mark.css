@@ -778,3 +778,21 @@ body.has-tabbar .toast {
   color: #fff;
   animation: pulse 1.5s infinite;
 }
+
+#attendanceConflict, #legacyDraftWarning {
+  width: min(560px, calc(100vw - 24px));
+  max-width: none;
+  max-height: calc(100dvh - 24px);
+  padding: 0;
+  border: 0;
+  color: var(--text);
+  background: transparent;
+}
+#attendanceConflict::backdrop, #legacyDraftWarning::backdrop {
+  background: rgb(3 10 20 / 68%);
+}
+#attendanceConflict li + li { margin-top: 7px; }
+#attendanceConflict :focus-visible, #legacyDraftWarning :focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 3px;
+}

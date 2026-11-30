@@ -265,12 +265,36 @@ document.getElementById('dateIn').onchange = e => {
 <!-- Floating Toast -->
 <div class="toast" id="toast"></div>
 
+<dialog id="attendanceConflict" aria-labelledby="attendanceConflictTitle" aria-describedby="attendanceConflictSummary">
+  <div class="card" style="max-width:560px;margin:0;padding:22px">
+    <h2 id="attendanceConflictTitle" style="margin:0 0 8px">Attendance changed</h2>
+    <p id="attendanceConflictSummary" class="muted">Attendance changed since this was started. Review the differences. Keeping school records will discard this draft; Overwrite will send it using the current version.</p>
+    <ul id="attendanceConflictDiff" style="max-height:40vh;overflow:auto;padding-left:22px"></ul>
+    <div style="display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap;margin-top:18px">
+      <button type="button" class="btn" id="keepSchoolRecords">Keep school records</button>
+      <button type="button" class="btn primary" id="overwriteAttendance">Overwrite</button>
+    </div>
+  </div>
+</dialog>
+
+<dialog id="legacyDraftWarning" aria-labelledby="legacyDraftTitle" aria-describedby="legacyDraftSummary">
+  <div class="card" style="max-width:520px;margin:0;padding:22px">
+    <h2 id="legacyDraftTitle" style="margin:0 0 8px">This draft has no saved version</h2>
+    <p id="legacyDraftSummary" class="muted">This draft was saved before version checks. Saving it may replace newer attendance. Review your marks before continuing.</p>
+    <div style="display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap;margin-top:18px">
+      <button type="button" class="btn" id="cancelLegacySave">Keep draft</button>
+      <button type="button" class="btn primary" id="confirmLegacySave">Save this draft</button>
+    </div>
+  </div>
+</dialog>
+
 <script>
 const students = {{ students|tojson }};
 const subject = {{ subject|tojson }};
 const section = {{ section|tojson }};
 const dateIso = {{ date_iso|tojson }};
 let wasRecorded = {{ recorded|tojson }};
+const initialVersion = {{ version|tojson }};
 const baseUrl = {{ base_url|tojson }};
 const saveUrl = {{ save_url|tojson }};
 

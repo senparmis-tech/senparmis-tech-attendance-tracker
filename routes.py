@@ -268,14 +268,17 @@ def mark():
     ctx = dict(page="mark", subject=subject, section=section, section_names=sec_names,
                tabs=make_tabs(subjects, subject, "mark", **extra),
                section_tabs=make_section_tabs(sec_names, section, subject, "mark", **extra),
-               students=[], date_iso=d.isoformat() if d else "", recorded=False, topic="", today_url=today_url)
+               students=[], date_iso=d.isoformat() if d else "", recorded=False, topic="", version=0,
+               today_url=today_url)
     if subject:
         col = next((x["col"] for x in sd["dates"] if x["date"] == d), None) if d else None
         topic = next((x["topic"] for x in sd["dates"] if x["date"] == d), "") if d else ""
         ctx["students"] = [{"row": s["row"], "name": s["name"],
                             "code": (sd["cells"].get((s["row"], col), "") if col else "") or "p"}
                            for s in sd["students"]]
-        ctx.update(recorded=col is not None, topic=topic, subject_img_url=subject_image_url(subject),
+        version = get_session_versions(subject, section, [d.isoformat()])[d.isoformat()] if d else 0
+        ctx.update(recorded=col is not None, topic=topic, version=version,
+                   subject_img_url=subject_image_url(subject),
                    base_url=url_for("mark", subject=subject, section=section), save_url=url_for("api_save"),
                    prev_url=url_for("mark", subject=subject, section=section, date=(d - timedelta(days=1)).isoformat()) if d else "",
                    next_url=url_for("mark", subject=subject, section=section, date=(d + timedelta(days=1)).isoformat()) if d else "",
@@ -307,8 +310,15 @@ def api_save():
     except ValueError as err:
         return jsonify(ok=False, error=str(err)), 400
     if res.get("conflict"):
-        return jsonify(ok=False, conflict=True, version=res["version"],
-                       error="This date was changed on another device. Review it before overwriting."), 409
+        latest = load_period_data(str(body.get("subject", "")), section)
+        latest_col = next((entry["col"] for entry in latest["dates"] if entry["date"] == d), None)
+        latest_topic = next((entry["topic"] for entry in latest["dates"] if entry["date"] == d), "")
+        latest_marks = [{"row": student["row"], "name": student["name"],
+                         "code": latest["cells"].get((student["row"], latest_col), "") if latest_col else ""}
+                        for student in latest["students"]]
+        return jsonify(ok=False, conflict=True, version=res["version"], topic=latest_topic,
+                       marks=latest_marks,
+                       error="Attendance changed since this was started. Review the differences."), 409
     subject = str(body.get("subject", ""))
     sec_tag = f" ({section})" if section else ""
     counts = {"p": 0, "x": 0, "l": 0, "e": 0, "r": 0, "": 0}

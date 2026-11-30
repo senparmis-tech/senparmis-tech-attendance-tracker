@@ -202,6 +202,69 @@ def test_stale_base_version_writes_nothing():
     assert "Must Not Be Added" not in {s["name"] for s in data["students"]}
 
 
+def test_old_mark_js_draft_with_its_saved_version_cannot_overwrite_newer_attendance():
+    client = _teacher_api_client()
+    newer = {"subject": "MMW", "section": "BSCS-1A", "date": "2031-02-10",
+             "topic": "Newer attendance",
+             "marks": [{"name": "Sample Student A", "code": "x"}]}
+    first = post_with_csrf(client, "/api/save", json=newer)
+    assert first.status_code == 200 and first.get_json()["version"] == 1
+
+    # An older local draft retains the version it was created from.
+    old_draft = {"subject": "MMW", "section": "BSCS-1A", "date": "2031-02-10",
+                 "base_version": 0, "topic": "Old device draft",
+                 "marks": [{"name": "Sample Student A", "code": "p"}]}
+    response = post_with_csrf(client, "/api/save", json=old_draft)
+    assert response.status_code == 409
+    body = response.get_json()
+    assert body["conflict"] is True and body["version"] == 1
+    assert body["topic"] == "Newer attendance"
+    assert any(mark["name"] == "Sample Student A" and mark["code"] == "x" for mark in body["marks"])
+    assert _session_version("MMW", "BSCS-1A", "2031-02-10") == 1
+
+    data = store.load_data()["MMW"]
+    day = next(d for d in data["dates"] if d["date"].isoformat() == "2031-02-10")
+    assert day["topic"] == "Newer attendance"
+    student = next(s for s in data["students"] if s["name"] == "Sample Student A")
+    assert data["cells"][(student["row"], day["col"])] == "x"
+
+    # The page loads the authoritative version, and mark.js sends it on every save,
+    # retains draft versions, and offers explicit conflict and legacy-draft choices.
+    with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                           "static", "js", "mark.js"), encoding="utf-8") as fh:
+        source = fh.read()
+    assert "base_version: attendanceVersion" in source
+    assert "state.base_version = attendanceVersion" in source
+    assert "showAttendanceConflict(payload, data)" in source
+    template_path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                                 "templates", "mark.html")
+    with open(template_path, encoding="utf-8") as fh:
+        template = fh.read()
+    assert "keepSchoolRecords" in source and "overwriteAttendance" in source
+    assert "This draft has no saved version" in template
+    assert "legacyDraft && !legacySaveConfirmed" in source
+    assert "(!legacyDraft || legacySaveConfirmed)" in source
+    assert "JSON.stringify({ ...payload, base_version: attendanceVersion })" in source
+    page = client.get("/mark?subject=MMW&section=BSCS-1A&date=2031-02-10").get_data(as_text=True)
+    assert 'const initialVersion = 1;' in page
+
+
+def test_lost_mark_save_response_is_detected_as_conflict_on_retry():
+    client = _teacher_api_client()
+    first_attempt = {"subject": "MMW", "section": "BSCS-1A", "date": "2031-02-11",
+                     "base_version": 0, "topic": "Saved before response was lost",
+                     "marks": [{"name": "Sample Student A", "code": "l"}]}
+    committed = post_with_csrf(client, "/api/save", json=first_attempt)
+    assert committed.status_code == 200 and committed.get_json()["version"] == 1
+
+    retry = post_with_csrf(client, "/api/save", json=first_attempt)
+    assert retry.status_code == 409
+    body = retry.get_json()
+    assert body["version"] == 1 and body["topic"] == "Saved before response was lost"
+    assert any(mark["name"] == "Sample Student A" and mark["code"] == "l" for mark in body["marks"])
+    assert _session_version("MMW", "BSCS-1A", "2031-02-11") == 1
+
+
 def test_no_session_has_base_version_zero_and_second_starter_is_stale():
     client = _teacher_api_client()
     first = {"subject": "MMW", "section": "BSCS-1A", "date": "2031-02-06", "base_version": 0,

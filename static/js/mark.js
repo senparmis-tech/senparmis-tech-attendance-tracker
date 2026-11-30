@@ -22,6 +22,10 @@ let searchQuery = '';
 let isOnline = navigator.onLine;
 let pendingSync = false;
 let lastSavedState = null;
+let attendanceVersion = initialVersion;
+let legacyDraft = false;
+let legacySaveConfirmed = false;
+let conflictPayload = null;
 let rollCallStartTime = Date.now();
 let studentStartTime = Date.now();
 let gestureStartX = 0;
@@ -134,6 +138,9 @@ function saveDraft() {
     topic: els.topic?.value || '',
     timestamp: Date.now(),
   };
+  if (Number.isInteger(attendanceVersion) && (!legacyDraft || legacySaveConfirmed)) {
+    state.base_version = attendanceVersion;
+  }
   localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
   lastSavedState = state;
   window.dispatchEvent(new Event('attendance-offline-marks-changed'));
@@ -148,8 +155,13 @@ function loadDraft() {
     const map = new Map(state.students.map(s => [s.row, s.code]));
     let restored = 0;
     students.forEach(s => { if (map.has(s.row)) { s.code = map.get(s.row); restored++; } });
-    if (els.topic && state.topic) els.topic.value = state.topic;
+    if (els.topic && Object.prototype.hasOwnProperty.call(state, 'topic')) els.topic.value = state.topic || '';
     if (restored > 0) {
+      if (Number.isInteger(state.base_version) && state.base_version >= 0) {
+        attendanceVersion = state.base_version;
+      } else {
+        legacyDraft = true;
+      }
       toast(`Restored ${restored} saved mark${restored > 1 ? 's' : ''} from this device.`, 'ok');
       return true;
     }
@@ -560,6 +572,17 @@ async function saveAttendance(silent = false) {
     if (!confirm(`${unmarked} student${unmarked > 1 ? 's are' : ' is'} unmarked. Save anyway?`)) return false;
   }
 
+  if (legacyDraft && !legacySaveConfirmed) {
+    showLegacyDraftWarning(() => {
+      legacySaveConfirmed = true;
+      legacyDraft = false;
+      attendanceVersion = initialVersion;
+      saveDraft();
+      saveAttendance(silent);
+    });
+    return false;
+  }
+
   els.saveBtn.disabled = true;
   if (els.saveText) els.saveText.textContent = 'Saving...';
 
@@ -567,6 +590,7 @@ async function saveAttendance(silent = false) {
     subject,
     section: typeof section !== 'undefined' ? section : '',
     date: dateIso,
+    base_version: attendanceVersion,
     topic: els.topic?.value || '',
     marks: students.map(s => ({ row: s.row, name: s.name, code: s.code, clear: !s.code })),
   };
@@ -578,7 +602,14 @@ async function saveAttendance(silent = false) {
       body: JSON.stringify(payload),
     });
     const data = await res.json();
+    if (res.status === 409 && data.conflict) {
+      dirty = true;
+      saveDraft();
+      showAttendanceConflict(payload, data);
+      return false;
+    }
     if (data.ok) {
+      attendanceVersion = data.version;
       dirty = false;
       wasRecorded = true;
       clearDraft();
@@ -589,6 +620,7 @@ async function saveAttendance(silent = false) {
       if (els.saveDot) els.saveDot.classList.remove('dirty');
       if (els.saveText) els.saveText.textContent = isOnline ? 'Save to school records' : 'Save on this device';
       pendingSync = false;
+      legacySaveConfirmed = false;
       return true;
     } else {
       throw new Error(data.error || 'Save failed');
@@ -600,7 +632,7 @@ async function saveAttendance(silent = false) {
       pendingSync = true;
       if (!silent) toast('Attendance saved on this device. It has not been sent to school records yet.', 'warn');
     } else {
-      if (!silent) toast('Attendance could not be saved to school records. A copy is saved on this device; check the error and try again.', 'warn');
+      if (!silent) toast('Could not confirm the save. Your draft is kept. Try again to check school records.', 'warn');
     }
     if (els.saveText) els.saveText.textContent = isOnline ? 'Save to school records' : 'Save on this device';
     return false;
@@ -610,6 +642,127 @@ async function saveAttendance(silent = false) {
   }
 }
 els.saveBtn.addEventListener('click', () => saveAttendance());
+
+function showLegacyDraftWarning(onContinue) {
+  const dialog = document.getElementById('legacyDraftWarning');
+  if (dialog.open) return;
+  const keep = document.getElementById('cancelLegacySave');
+  const proceed = document.getElementById('confirmLegacySave');
+  const done = value => {
+    dialog.close();
+    keep.removeEventListener('click', cancel);
+    proceed.removeEventListener('click', confirm);
+    if (value) onContinue();
+  };
+  const cancel = () => done(false);
+  const confirm = () => done(true);
+  keep.addEventListener('click', cancel);
+  proceed.addEventListener('click', confirm);
+  dialog.showModal();
+  keep.focus();
+}
+
+function statusName(code) {
+  return code ? (CODE_NAMES[code] || code) : 'Unmarked';
+}
+
+function showAttendanceConflict(payload, serverState) {
+  conflictPayload = payload;
+  const dialog = document.getElementById('attendanceConflict');
+  const list = document.getElementById('attendanceConflictDiff');
+  const latest = new Map((serverState.marks || []).map(mark => [mark.name.toLowerCase(), mark.code || '']));
+  const draftNames = new Set(payload.marks.map(mark => mark.name.toLowerCase()));
+  list.replaceChildren();
+  payload.marks.forEach(mark => {
+    const hasStudent = latest.has(mark.name.toLowerCase());
+    const current = latest.get(mark.name.toLowerCase()) || '';
+    if (hasStudent && (mark.code || '') === current) return;
+    const item = document.createElement('li');
+    item.textContent = hasStudent
+      ? `${mark.name}: your draft says ${statusName(mark.code)}; school records say ${statusName(current)}.`
+      : `${mark.name}: this student is no longer in the current section.`;
+    list.appendChild(item);
+  });
+  (serverState.marks || []).forEach(mark => {
+    if (draftNames.has(mark.name.toLowerCase())) return;
+    const item = document.createElement('li');
+    item.textContent = `${mark.name}: this student was added after your draft started. School records say ${statusName(mark.code)}.`;
+    list.appendChild(item);
+  });
+  if ((payload.topic || '') !== (serverState.topic || '')) {
+    const item = document.createElement('li');
+    item.textContent = `Topic: your draft says “${payload.topic || 'None'}”; school records say “${serverState.topic || 'None'}”.`;
+    list.appendChild(item);
+  }
+  if (!list.children.length) {
+    const item = document.createElement('li');
+    item.textContent = 'The marks match. The save may have reached school records before the connection was lost.';
+    list.appendChild(item);
+  }
+  document.getElementById('keepSchoolRecords').onclick = () => {
+    dialog.close();
+    applyServerAttendance(serverState);
+    clearDraft();
+    conflictPayload = null;
+    dirty = false;
+    paint();
+    toast('Kept the school records. The saved draft was cleared.', 'ok');
+  };
+  document.getElementById('overwriteAttendance').onclick = () => {
+    dialog.close();
+    attendanceVersion = serverState.version;
+    if (conflictPayload) {
+      saveDraft();
+      const retry = conflictPayload;
+      conflictPayload = null;
+      sendAttendance(retry);
+    }
+  };
+  dialog.showModal();
+  document.getElementById('keepSchoolRecords').focus();
+}
+
+function applyServerAttendance(serverState) {
+  const byName = new Map((serverState.marks || []).map(mark => [mark.name.toLowerCase(), mark.code || '']));
+  students.forEach(student => { student.code = byName.get(student.name.toLowerCase()) || ''; });
+  if (els.topic) els.topic.value = serverState.topic || '';
+  attendanceVersion = serverState.version;
+  wasRecorded = true;
+}
+
+async function sendAttendance(payload) {
+  els.saveBtn.disabled = true;
+  if (els.saveText) els.saveText.textContent = 'Saving...';
+  try {
+    const res = await fetch(saveUrl, {
+      method: 'POST',
+      headers: window.eclaroCsrfHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ ...payload, base_version: attendanceVersion }),
+    });
+    const data = await res.json();
+    if (res.status === 409 && data.conflict) {
+      showAttendanceConflict(payload, data);
+      return false;
+    }
+    if (!data.ok) throw new Error(data.error || 'Save failed');
+    attendanceVersion = data.version;
+    dirty = false;
+    wasRecorded = true;
+    clearDraft();
+    if (els.saveDot) els.saveDot.classList.remove('dirty');
+    if (els.saveText) els.saveText.textContent = isOnline ? 'Save to school records' : 'Save on this device';
+    toast('Attendance saved to school records.', 'ok');
+    return true;
+  } catch (err) {
+    dirty = true;
+    saveDraft();
+    toast('Could not confirm the save. Your draft is kept. Try again to check school records.', 'warn');
+    return false;
+  } finally {
+    els.saveBtn.disabled = false;
+    paint();
+  }
+}
 
 // --- Before Unload ---
 window.addEventListener('beforeunload', e => {
