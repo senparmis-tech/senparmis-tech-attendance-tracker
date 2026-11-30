@@ -524,6 +524,20 @@ def load_period_data(subject, section=None, period_id=None):
                 "cells": cells, "period": _period_dict(p)}
 
 
+def get_session_versions(subject, section, dates):
+    """Return the saved session version for each requested date; missing sessions are version 0."""
+    if not dates:
+        return {}
+    with _Tx() as conn:
+        sec = _section_of(conn, subject, section)
+        placeholders = ",".join("?" for _ in dates)
+        rows = conn.execute(
+            f"SELECT date, version FROM sessions WHERE section_id = ? AND date IN ({placeholders})",
+            [sec, *dates]).fetchall()
+        versions = {row["date"]: row["version"] for row in rows}
+        return {day: versions.get(day, 0) for day in dates}
+
+
 def student_stats(sd):
     out = []
     for s in sd["students"]:
@@ -862,13 +876,15 @@ def apply_marks(subject, d, topic, items, new_names=(), section=None, base_versi
             if n and key_of(n) not in names:
                 names[key_of(n)] = _enroll(conn, _student_id(conn, n), sec)
                 added.append(n)
-        saved, changes = 0, []
+        saved, changes, skipped = 0, [], []
         for it in items:
             name = clean_name(str(it.get("name", "")))
             raw_code = it.get("code")
             code = norm_code(raw_code)
             clearing = (not code) and raw_code in ("", None) and bool(it.get("clear"))
-            if not name or (not code and not clearing):
+            if not name:
+                continue
+            if not code and not clearing:
                 continue
             eid = None
             rid = it.get("row")
@@ -880,6 +896,7 @@ def apply_marks(subject, d, topic, items, new_names=(), section=None, base_versi
             if eid is None:
                 eid = names.get(key_of(name))
             if not eid:
+                skipped.append(name)
                 continue
             old_row = conn.execute("SELECT code FROM attendance WHERE enrollment_id = ? AND session_id = ?",
                                    (eid, sess)).fetchone()
@@ -895,7 +912,7 @@ def apply_marks(subject, d, topic, items, new_names=(), section=None, base_versi
         conn.execute("UPDATE sessions SET version = version + 1 WHERE id = ?", (sess,))
         version = conn.execute("SELECT version FROM sessions WHERE id = ?", (sess,)).fetchone()["version"]
         return {"saved": saved, "created": created, "changes": changes, "added": added,
-                "conflict": False, "version": version}
+                "skipped": skipped, "conflict": False, "version": version}
     return mutate(run, immediate=base_version is not None)
 
 

@@ -89,6 +89,18 @@
 </div>
 {% endif %}
 
+{% if subject and role == 'teacher' and offline_queue %}
+<div class="card offline-prepare" id="offlineSync"
+     style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:12px 14px;margin:0 0 14px"
+     data-account-id="{{ teacher_id or '' }}"
+     data-subject="{{ subject }}"
+     data-section="{{ section or '' }}"
+     data-save-endpoint="{{ url_for('api_save') }}">
+  <button type="button" class="btn small primary" id="offlineSyncBtn">Sync one date</button>
+  <span id="offlineSyncStatus" class="muted" role="status" aria-live="polite" style="font-size:12.5px">Checking this device for offline marks…</span>
+</div>
+{% endif %}
+
 {% if not date_iso %}
 <div class="card" style="text-align:center;padding:32px 16px">
   <div style="color:var(--muted);margin-bottom:10px">
@@ -262,4 +274,5 @@ document.getElementById('dateIn').onchange = e => {
 {% endif %}
 {% endif %}
 <script src="{{ url_for('static', filename='js/offline_prepare.js') }}"></script>
+{% if offline_queue %}<script src="{{ url_for('static', filename='js/offline_sync.js') }}"></script>{% endif %}
 {% endblock %}

@@ -95,11 +95,13 @@ const sandbox = {
   },
   fetch: async (url) => {
     const query = new URL(url, 'https://example.test').searchParams;
+    const dates = query.getAll('date');
     return {
       ok: true,
       status: 200,
       json: async () => ({ ok: true, subject: query.get('subject'), section: query.get('section'),
-        students: [{ name: 'Student One', enrollment_id: 17 }] }),
+        students: [{ name: 'Student One', enrollment_id: 17 }],
+        versions: Object.fromEntries(dates.map((day, index) => [day, index === 0 ? 4 : 0])) }),
     };
   },
   Date,

@@ -33,6 +33,9 @@ def test_today_mark_is_saved_immediately_and_restored_after_reopen_without_netwo
         "enrollment_id": 11,
         "name": "Student One",
         "code": "p",
+        "base_version": 4,
+        "clientId": "device-client-1",
+        "queuedAt": result["marks"][0]["queuedAt"],
         "updatedAt": result["marks"][0]["updatedAt"],
     }]
 

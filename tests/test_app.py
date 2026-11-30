@@ -142,6 +142,30 @@ def test_legacy_save_still_works_and_bumps_session_version():
     assert _session_version("MMW", "BSCS-1A", "2031-02-03") == 2
 
 
+def test_save_returns_skipped_names_and_leaves_omitted_students_unchanged():
+    client = _teacher_api_client()
+    first = post_with_csrf(client, "/api/save", json={
+        "subject": "MMW", "section": "BSCS-1A", "date": "2031-02-09", "topic": "Initial",
+        "marks": [{"name": "Sample Student A", "code": "p"},
+                  {"name": "Sample Student B", "code": "x"}],
+    })
+    assert first.status_code == 200 and first.get_json()["skipped"] == []
+
+    second = post_with_csrf(client, "/api/save", json={
+        "subject": "MMW", "section": "BSCS-1A", "date": "2031-02-09", "topic": "Partial update",
+        "marks": [{"name": "Sample Student A", "code": "l"},
+                  {"name": "Removed Student", "code": "p"}],
+    })
+    assert second.status_code == 200
+    assert second.get_json()["skipped"] == ["Removed Student"]
+    data = store.load_data()["MMW"]
+    day = next(d for d in data["dates"] if d["date"].isoformat() == "2031-02-09")
+    codes = {student["name"]: data["cells"].get((student["row"], day["col"]), "")
+             for student in data["students"]}
+    assert codes["Sample Student A"] == "l"
+    assert codes["Sample Student B"] == "x"
+
+
 def test_matching_base_version_is_applied_and_bumped():
     client = _teacher_api_client()
     payload = {"subject": "MMW", "section": "BSCS-1A", "date": "2031-02-04", "topic": "Before",

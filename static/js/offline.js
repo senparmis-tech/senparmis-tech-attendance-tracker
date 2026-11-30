@@ -152,6 +152,10 @@
         enrollment_id: student.enrollment_id,
         name: student.name,
         code: next,
+        base_version: current && Number.isInteger(current.base_version)
+          ? current.base_version : prepared.versions && prepared.versions[today],
+        clientId: prepared.clientId,
+        queuedAt: current && current.queuedAt ? current.queuedAt : Date.now(),
         updatedAt: Date.now(),
       }).then(refreshMarks).catch(showError).then(function () { select.disabled = readOnly; });
     });

@@ -33,6 +33,8 @@ OFFLINE_ENABLED = os.environ.get("ATTENDANCE_OFFLINE", "1").strip() != "0"
 # Offline preparation (plan step 5): the scoped roster endpoint and the "Prepare for offline"
 # button. ATTENDANCE_OFFLINE_PREPARE=0 turns both off; prepared records on a device are untouched.
 OFFLINE_PREPARE = os.environ.get("ATTENDANCE_OFFLINE_PREPARE", "1").strip() != "0"
+# Offline queue sync stays disabled until explicitly enabled in a trusted environment.
+OFFLINE_QUEUE = os.environ.get("ATTENDANCE_OFFLINE_QUEUE", "0").strip() == "1"
 # When True, the app is behind a trusted proxy (PythonAnywhere). ProxyFix and secure cookie enforcement activate.
 TRUSTED_PROXY = os.environ.get("ATTENDANCE_TRUSTED_PROXY", "0").strip() == "1"# Backups: a copy of the workbook is saved here automatically. To keep them in Google Drive,
 # set the environment variable ATTENDANCE_BACKUP_DIR to a folder inside your Google Drive folder.

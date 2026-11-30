@@ -16,6 +16,7 @@ const student = { name: 'Student One', enrollment_id: 11 };
 const prepared = {
   id: 'prepared', accountId: 'account-1', subject: 'Science', section: 'Grade 6',
   students: [student, { name: 'Student Two', enrollment_id: 12 }],
+  versions: { [today]: 4 }, clientId: 'device-client-1',
   preparedAt: Date.now() - (mode === 'expired' ? 8 : 1) * 86400000,
   expiresAt: Date.now() + (mode === 'expired' ? -1 : 6) * 86400000,
 };

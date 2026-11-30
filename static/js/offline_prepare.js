@@ -72,6 +72,20 @@
 
   var TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
+  function localDate(date) {
+    return date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0') + '-' +
+      String(date.getDate()).padStart(2, '0');
+  }
+
+  function offlineWindowDates(now) {
+    var dates = [];
+    for (var offset = 0; offset <= 7; offset++) {
+      var day = new Date(now.getFullYear(), now.getMonth(), now.getDate() - offset);
+      dates.push(localDate(day));
+    }
+    return dates;
+  }
+
   function openDb() {
     return new Promise(function (resolve, reject) {
       var request = indexedDB.open(DB_NAME, DB_VERSION);
@@ -174,8 +188,11 @@
           return null;
         }
       }
+      var dates = offlineWindowDates(new Date());
       var url = endpoint + '?subject=' + encodeURIComponent(subject) +
-        '&section=' + encodeURIComponent(section);
+        '&section=' + encodeURIComponent(section) + dates.map(function (day) {
+          return '&date=' + encodeURIComponent(day);
+        }).join('');
       return fetch(url, { headers: { 'Accept': 'application/json' } })
         .then(function (response) {
           return response.json().catch(function () { return {}; }).then(function (data) {
@@ -187,6 +204,11 @@
               }
               throw new Error(data.error || 'Could not prepare this section.');
             }
+            if (!data.versions || dates.some(function (day) {
+              return !Number.isInteger(data.versions[day]) || data.versions[day] < 0;
+            })) {
+              throw new Error('Could not read server versions for all eight offline dates. No section was prepared.');
+            }
             var now = Date.now();
             return savePrepared({
               id: RECORD_ID,
@@ -194,6 +216,8 @@
               subject: data.subject,
               section: data.section,
               students: data.students,      // names + enrollment ids only
+              versions: data.versions,
+              clientId: now.toString(36) + '-' + Math.random().toString(36).slice(2),
               preparedAt: now,
               expiresAt: now + TTL_MS
             });

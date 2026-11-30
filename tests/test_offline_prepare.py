@@ -223,6 +223,38 @@ def test_mark_page_offers_prepare_for_own_section():
     assert "not for shared devices" in html.lower()
 
 
+def test_offline_sync_button_is_gated_by_the_off_switch(monkeypatch):
+    monkeypatch.setattr(routes, "OFFLINE_QUEUE", False)
+    html = _client("prep_owner").get("/mark?subject=Prep+Owned+101&section=P1").get_data(as_text=True)
+    assert 'id="offlineSync"' not in html
+
+    monkeypatch.setattr(routes, "OFFLINE_QUEUE", True)
+    html = _client("prep_owner").get("/mark?subject=Prep+Owned+101&section=P1").get_data(as_text=True)
+    assert 'id="offlineSync"' in html
+    assert 'id="offlineSyncBtn"' in html
+    assert "offline_sync.js" in html
+
+
+def test_prepare_returns_versions_for_requested_dates():
+    client = _client("prep_owner")
+    with client.session_transaction() as sess:
+        csrf = sess.get("_csrf_token", "")
+    response = client.post("/api/save", json={
+        "subject": OWNED, "section": "P1", "date": "2032-01-03", "topic": "Versioned",
+        "marks": [{"name": "Owner Student A", "code": "p"}],
+    }, headers={"X-CSRF-Token": csrf})
+    assert response.status_code == 200 and response.get_json()["version"] == 1
+    days = ["2032-01-03", "2032-01-02", "2032-01-01", "2031-12-31",
+            "2031-12-30", "2031-12-29", "2031-12-28", "2031-12-27"]
+    query = "&".join("date=" + day for day in days)
+    url = "/api/offline_roster?subject=" + OWNED.replace(" ", "+") + "&section=P1&" + query
+    result = client.get(url)
+    assert result.status_code == 200
+    versions = result.get_json()["versions"]
+    assert versions["2032-01-03"] == 1
+    assert all(versions[day] == 0 for day in days[1:])
+
+
 def test_monitor_mark_page_offers_prepare_only_for_assigned_section():
     html = _client("prep_monitor").get(
         "/mark?subject=Prep+Monitored+101&section=M1").get_data(as_text=True)
@@ -246,11 +278,14 @@ def test_indexeddb_storage_expiry_replacement_and_remove():
     result = subprocess.run([NODE, PREPARE_HARNESS, PREPARE_JS], check=True,
                             capture_output=True, text=True)
     data = json.loads(result.stdout)
-    assert data["keys"] == ["accountId", "expiresAt", "id", "preparedAt", "section", "students", "subject"]
+    assert data["keys"] == ["accountId", "clientId", "expiresAt", "id", "preparedAt", "section", "students", "subject", "versions"]
     assert data["first"]["accountId"] == "test-account"
     assert data["first"]["subject"] == "Subject A"
     assert data["first"]["section"] == "Section 1"
     assert data["first"]["students"] == [{"name": "Student One", "enrollment_id": 17}]
+    assert len(data["first"]["versions"]) == 8
+    assert sorted(data["first"]["versions"].values()).count(0) == 7
+    assert isinstance(data["first"]["clientId"], str) and data["first"]["clientId"]
     assert data["first"]["expiresAt"] - data["first"]["preparedAt"] == 7 * 24 * 60 * 60 * 1000
     assert data["replacement"]["subject"] == "Subject B"
     assert data["replacement"]["section"] == "Section 2"

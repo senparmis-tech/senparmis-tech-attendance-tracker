@@ -15,14 +15,14 @@ from flask import flash, g, jsonify, redirect, render_template, request, send_fi
 from ai_scan import AIError, call_ai, get_api_key, normalize_scan, provider_of
 from config import (API_KEY_FILE, BASE_DIR, DB_FILE, LOG_FILE, LOW_RATE, MAX_CSV,
                     MAX_IMAGES, MAX_UPLOAD, MEET_PRESENT_PCT, OFFLINE_ENABLED,
-                    OFFLINE_PREPARE, SUBJECT_IMG_DIR, XLSX)
+                    OFFLINE_PREPARE, OFFLINE_QUEUE, SUBJECT_IMG_DIR, XLSX)
 from helpers import image_kind, image_ok_for
 from excel_io import build_workbook
 from store import (FileLocked, add_grade_item, add_section, add_students,
                    add_subject, apply_marks, archive_subject, backup_workbook, delete_date,
                    delete_grade_item, delete_section, delete_subject,
                    ensure_db, get_subject_image_file, is_subject_archived, list_archived_subjects,
-                   list_backups, list_periods,
+                   get_session_versions, list_backups, list_periods,
                    load_data, load_grades, load_period_data, reimport_from_excel,
                    remove_student, remove_subject_image, rename_section, rename_subject,
                    rename_subject_image, restore_backup, save_grade_scores, save_grade_weights,
@@ -41,7 +41,8 @@ LOCKED_MSG = ("The database is busy right now, so the change was not saved. "
 @app.context_processor
 def inject_offline_flag():
     """Templates register (or tear down) the service worker according to the offline switch."""
-    return {"offline_enabled": OFFLINE_ENABLED, "offline_prepare": OFFLINE_PREPARE}
+    return {"offline_enabled": OFFLINE_ENABLED, "offline_prepare": OFFLINE_PREPARE,
+            "offline_queue": OFFLINE_QUEUE}
 
 
 def make_tabs(subjects, current, endpoint, **extra):
@@ -133,12 +134,20 @@ def api_offline_roster():
     except ValueError:
         # Also covers "not found" and "not yours"; do not reveal which section exists.
         return jsonify(ok=False, error="That section is not available to you."), 403
-    return jsonify(
+    response = dict(
         ok=True,
         subject=subject,
         section=sd["section"],
         students=[{"name": s["name"], "enrollment_id": s["row"]} for s in sd["students"]],
     )
+    requested_dates = request.args.getlist("date")
+    if requested_dates:
+        if (len(requested_dates) > 8 or len(set(requested_dates)) != len(requested_dates)
+                or any((parsed := parse_iso(day)) is None or parsed.isoformat() != day
+                       for day in requested_dates)):
+            return jsonify(ok=False, error="That date list was not understood."), 400
+        response["versions"] = get_session_versions(subject, sd["section"], requested_dates)
+    return jsonify(response)
 
 
 @app.route("/sw.js")
@@ -325,7 +334,7 @@ def api_save():
     if res["added"]:
         detail += " · New students added: " + short_list(res["added"], 15)
     log_change(action, subject + sec_tag, detail)
-    return jsonify(ok=True, saved=res["saved"], version=res["version"])
+    return jsonify(ok=True, saved=res["saved"], version=res["version"], skipped=res["skipped"])
 
 
 @app.route("/scan")
