@@ -135,6 +135,7 @@ def test_every_precached_url_is_public_and_returns_200(client):
     urls = _precache_urls()
     assert urls, "the worker precaches nothing"
     assert "/offline" in urls, "the offline shell must be precached"
+    assert "/static/js/offline.js" in urls, "the shell entry script must be precached"
     for url in urls:
         assert url == "/offline" or url.startswith("/static/"), f"{url} is not public/static"
         r = client.get(url)
@@ -238,8 +239,8 @@ def test_worker_install_caches_only_the_shell_and_static_and_activate_deletes_ol
     assert "/offline" in data["precached"], "the shell must be precached"
     assert all(url == "/offline" or url.startswith("/static/") for url in data["precached"]), data["precached"]
     assert "attendance-v4-csrf" in data["deleted"], "old caches must be deleted on activate"
-    assert "attendance-static-v5" in data["deleted"], "the previous cache version must be dropped"
-    assert "attendance-static-v6" not in data["deleted"], "the current cache must be kept"
+    assert "attendance-static-v6" in data["deleted"], "the previous cache version must be dropped"
+    assert "attendance-static-v7" not in data["deleted"], "the current cache must be kept"
 
 
 # ------------------------------------------------------------- registration

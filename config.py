@@ -30,6 +30,9 @@ OPEN_MODE = False        # On PythonAnywhere, always False to require password s
 # Offline/PWA switch. ATTENDANCE_OFFLINE=0 turns the service worker off: GET /sw.js answers 404
 # (and, once page registration is wired up, pages will not register it).
 OFFLINE_ENABLED = os.environ.get("ATTENDANCE_OFFLINE", "1").strip() != "0"
+# Offline preparation (plan step 5): the scoped roster endpoint and the "Prepare for offline"
+# button. ATTENDANCE_OFFLINE_PREPARE=0 turns both off; prepared records on a device are untouched.
+OFFLINE_PREPARE = os.environ.get("ATTENDANCE_OFFLINE_PREPARE", "1").strip() != "0"
 # When True, the app is behind a trusted proxy (PythonAnywhere). ProxyFix and secure cookie enforcement activate.
 TRUSTED_PROXY = os.environ.get("ATTENDANCE_TRUSTED_PROXY", "0").strip() == "1"# Backups: a copy of the workbook is saved here automatically. To keep them in Google Drive,
 # set the environment variable ATTENDANCE_BACKUP_DIR to a folder inside your Google Drive folder.

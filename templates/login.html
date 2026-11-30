@@ -3,6 +3,18 @@
 {% block extra_css %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/eclaro-login-experience.css') }}">
 {% endblock %}
+{% block extra_js %}
+<script src="{{ url_for('static', filename='js/offline_prepare.js') }}"></script>
+{% if clear_offline %}
+<script>window.clearPreparedOffline().catch(function () {});</script>
+{% else %}
+<script>
+fetch('/api/me', { headers: { 'Accept': 'application/json' } }).then(function (response) {
+  if (response.status === 401 || response.status === 403) return window.clearPreparedOffline();
+}).catch(function () {});
+</script>
+{% endif %}
+{% endblock %}
 {% block body %}
 <div class="eclaro-login">
   <div class="eclaro-ambient" aria-hidden="true">

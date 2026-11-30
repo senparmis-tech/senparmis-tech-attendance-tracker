@@ -15,7 +15,7 @@ from flask import flash, g, jsonify, redirect, render_template, request, send_fi
 from ai_scan import AIError, call_ai, get_api_key, normalize_scan, provider_of
 from config import (API_KEY_FILE, BASE_DIR, DB_FILE, LOG_FILE, LOW_RATE, MAX_CSV,
                     MAX_IMAGES, MAX_UPLOAD, MEET_PRESENT_PCT, OFFLINE_ENABLED,
-                    SUBJECT_IMG_DIR, XLSX)
+                    OFFLINE_PREPARE, SUBJECT_IMG_DIR, XLSX)
 from helpers import image_kind, image_ok_for
 from excel_io import build_workbook
 from store import (FileLocked, add_grade_item, add_section, add_students,
@@ -41,7 +41,7 @@ LOCKED_MSG = ("The database is busy right now, so the change was not saved. "
 @app.context_processor
 def inject_offline_flag():
     """Templates register (or tear down) the service worker according to the offline switch."""
-    return {"offline_enabled": OFFLINE_ENABLED}
+    return {"offline_enabled": OFFLINE_ENABLED, "offline_prepare": OFFLINE_PREPARE}
 
 
 def make_tabs(subjects, current, endpoint, **extra):
@@ -114,6 +114,31 @@ def offline():
     if not OFFLINE_ENABLED:
         return "Not found", 404
     return render_template("offline.html")
+
+
+@app.route("/api/offline_roster")
+def api_offline_roster():
+    """Names and enrollment ids for one section, used to prepare it on a device.
+
+    Scoped by the existing section rules: a teacher gets only their own subject, a monitor only
+    their assigned section, an admin any section (including an unowned one). Read-only and
+    whitelisted - no student numbers, guardians, phone numbers, emails or addresses.
+    """
+    if not OFFLINE_PREPARE:
+        return jsonify(ok=False, error="Offline preparation is switched off."), 404
+    subject = clean_name(request.args.get("subject", ""))
+    section = clean_name(request.args.get("section", "")) or None
+    try:
+        sd = load_period_data(subject, section)
+    except ValueError:
+        # Also covers "not found" and "not yours"; do not reveal which section exists.
+        return jsonify(ok=False, error="That section is not available to you."), 403
+    return jsonify(
+        ok=True,
+        subject=subject,
+        section=sd["section"],
+        students=[{"name": s["name"], "enrollment_id": s["row"]} for s in sd["students"]],
+    )
 
 
 @app.route("/sw.js")

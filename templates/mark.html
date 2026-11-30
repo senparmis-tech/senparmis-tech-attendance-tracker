@@ -73,6 +73,22 @@
   {% endif %}
 </div>
 
+{% if subject and role == 'teacher' and offline_prepare %}
+<div class="card offline-prepare" id="offlinePrepare"
+     style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:12px 14px;margin:0 0 14px"
+     data-account-id="{{ teacher_id or '' }}"
+     data-subject="{{ subject }}"
+     data-section="{{ section or '' }}"
+     data-endpoint="{{ url_for('api_offline_roster') }}">
+  <button type="button" class="btn small primary" id="offlinePrepareBtn">Prepare for offline</button>
+  <span id="offlinePrepareStatus" class="muted" style="font-size:12.5px">Not prepared for offline yet.</span>
+  <button type="button" class="btn small" id="offlinePrepareRemove" style="display:none">Remove</button>
+  <p class="muted" style="font-size:11.5px;margin:0;flex-basis:100%">
+    Not for shared devices: a prepared section's names can be read by anyone holding this phone.
+  </p>
+</div>
+{% endif %}
+
 {% if not date_iso %}
 <div class="card" style="text-align:center;padding:32px 16px">
   <div style="color:var(--muted);margin-bottom:10px">
@@ -245,4 +261,5 @@ document.getElementById('dateIn').onchange = e => {
 <script src="{{ url_for('static', filename='js/mark.js') }}"></script>
 {% endif %}
 {% endif %}
+<script src="{{ url_for('static', filename='js/offline_prepare.js') }}"></script>
 {% endblock %}

@@ -145,6 +145,7 @@ MONITOR_ALLOWED_ENDPOINTS = {
     "mark",
     "api_mark",
     "api_save",
+    "api_offline_roster",
     "scan",
     "api_scan",
     "records",
@@ -349,7 +350,8 @@ def login():
 @app.route("/logout")
 def logout():
     session.clear()
-    return redirect(url_for("login"))
+    return render_template("login.html", page="login", error=None, username="",
+                           has_teachers=bool(list_teachers()), clear_offline=True)
 
 
 @app.route("/api/login", methods=["POST"])
