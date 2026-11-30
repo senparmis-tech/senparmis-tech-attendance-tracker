@@ -6,12 +6,14 @@
 // network fails, so an updated file replaces the copy held on the device.
 // ============================================================================
 
-const CACHE_NAME = 'attendance-static-v7';
+const CACHE_NAME = 'attendance-static-v8';
 // Public, non-personal files only. '/offline' is the data-free shell; every entry must return
 // HTTP 200 or installation fails.
 const STATIC_ASSETS = [
   '/offline',
   '/static/js/offline.js',
+  '/static/js/offline_status.js',
+  '/static/css/offline-status.css',
   '/static/css/app.css',
   '/static/css/mark.css',
   '/static/js/mark.js',

@@ -4,8 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Offline · Eclaro Academy Attendance Tracker</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/offline-status.css') }}">
   <style>
     :root { color-scheme: light dark; }
+    #offlineApp #offlineStatusLine { top: 8px; }
     *, *::before, *::after { box-sizing: border-box; }
     html, body { max-width: 100%; }
     body { font: 16px/1.55 system-ui, "Segoe UI", Arial, sans-serif; margin: 0; min-height: 100vh;
@@ -19,15 +21,15 @@
     h1 { margin: 6px 0 12px; font-size: 22px; overflow-wrap: anywhere; }
     p { margin: 0 0 14px; color: #334155; overflow-wrap: anywhere; }
     .notice { margin: 18px 0 20px; padding: 12px 14px; border-radius: 10px; background: #fff7ed;
-              border: 1px solid #fed7aa; color: #7c2d12; font-size: 13.5px; font-weight: 600;
+              border: 1px solid #fed7aa; color: #7c2d12; font-size: 15px; font-weight: 600;
               overflow-wrap: anywhere; }
     a.retry { display: inline-block; text-decoration: none; font-weight: 700; color: #fff;
               background: #0f172a; padding: 9px 14px; border-radius: 9px; font-size: 14px; }
     .section-head { margin: 20px 0 8px; padding-top: 16px; border-top: 1px solid #e2e8f0; }
     .section-head h2 { margin: 0; font-size: 19px; overflow-wrap: anywhere; }
-    .section-meta, .subtle { color: #64748b; font-size: 13px; margin: 4px 0; }
+    .section-meta, .subtle { color: #64748b; font-size: 15px; margin: 4px 0; }
     .read-only { padding: 10px 12px; border: 1px solid #fed7aa; border-radius: 9px;
-                 background: #fff7ed; color: #7c2d12; font-size: 13px; }
+                 background: #fff7ed; color: #7c2d12; font-size: 15px; }
     .student-list { list-style: none; padding: 0; margin: 12px 0; }
     .student-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(145px, 190px);
                    gap: 12px; align-items: center; padding: 10px 0;
@@ -63,30 +65,36 @@
 </head>
 <body>
   <main class="card" id="offlineApp" aria-labelledby="offlineTitle">
-    <div class="kicker">No connection</div>
-    <h1 id="offlineTitle">Offline attendance</h1>
-    <p id="offlineLoading" role="status" aria-live="polite">Loading this device's prepared section…</p>
-    <p id="offlineEmpty" hidden>No section is prepared on this device. While online, open Mark and
-       choose <b>Prepare for offline</b>.</p>
+    <div class="kicker">Saved attendance</div>
+    <h1 id="offlineTitle">Attendance on this device</h1>
+    <p class="offline-status-line" id="offlineStatusLine" role="status" aria-live="polite"
+       data-queue-enabled="{{ 'true' if offline_queue else 'false' }}">
+      <span id="offlineConnectionStatus">No signal</span><span aria-hidden="true"> · </span>
+      <span id="offlineWaitingStatus">Checking marks saved on this device</span>
+    </p>
+    <p id="offlineLoading" role="status" aria-live="polite">Loading the section saved on this device…</p>
+    <p id="offlineEmpty" hidden>No section is ready on this device. While connected, open Mark and
+       choose <b>Get this section ready for no signal</b>.</p>
     <section id="preparedSection" hidden aria-labelledby="preparedSubject">
       <div class="section-head">
         <h2 id="preparedSubject"></h2>
         <p class="section-meta">Section <span id="preparedSectionName"></span></p>
-        <p class="subtle">Today · <time id="classDate"></time> · Prepared <time id="preparedDate"></time></p>
+        <p class="subtle">Today · <time id="classDate"></time> · Ready since <time id="preparedDate"></time></p>
       </div>
       <p id="expiredNotice" class="read-only" hidden></p>
       <p id="legacyDraftNotice" class="read-only" hidden></p>
       <ul id="studentList" class="student-list" aria-label="Prepared students"></ul>
       <p id="marksStatus" class="subtle" role="status" aria-live="polite"></p>
-      <p class="subtle">Changes are saved on this device only. Sync is not available yet.</p>
     </section>
+    <p class="subtle" id="offlineSendHelp"></p>
+    <ul id="offlineSyncDates" class="offline-date-status-list" aria-label="Saved marks by date"></ul>
     <p id="offlineError" role="alert" hidden></p>
     <div class="notice">
-      Not for shared devices. Anything prepared for offline use can be read by anyone holding
-      this phone. Choose Export or Discard before signing out if you have unsynced marks.
+      Shared device warning: student names and saved marks are stored on this device and may be seen by anyone using it. {% if offline_queue %}Before sharing this device, sign in and send saved marks, or choose Export or Discard when signing out.{% else %}Before sharing this device, choose Export or Discard for saved marks when signing out.{% endif %}
     </div>
     <a class="retry" href="/">Try again</a>
   </main>
   <script src="{{ url_for('static', filename='js/offline.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/offline_status.js') }}"></script>
 </body>
 </html>

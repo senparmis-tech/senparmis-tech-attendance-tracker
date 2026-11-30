@@ -29,7 +29,7 @@ def test_sync_posts_one_date_with_live_csrf_and_clears_only_after_success():
     assert result["csrfStored"] is False
     assert result["marks"] == []
     assert result["prepared"]["versions"]["2032-03-04"] == 5
-    assert "Saved 2032-03-04" in result["status"]
+    assert "Marks for 2032-03-04 were sent to school records" in result["status"]
 
 
 @pytest.mark.skipif(NODE is None, reason="node is not installed")

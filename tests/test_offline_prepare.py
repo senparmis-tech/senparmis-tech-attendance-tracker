@@ -217,22 +217,50 @@ def test_switch_off_returns_404(monkeypatch):
 # --------------------------------------------- the button on the attendance page
 def test_mark_page_offers_prepare_for_own_section():
     html = _client("prep_owner").get("/mark?subject=Prep+Owned+101&section=P1").get_data(as_text=True)
-    assert "Prepare for offline" in html
+    assert "Get this section ready for no signal" in html
     assert 'data-endpoint="/api/offline_roster"' in html
     assert 'data-subject="Prep Owned 101"' in html
-    assert "not for shared devices" in html.lower()
+    assert "shared device warning" in html.lower()
 
 
 def test_offline_sync_button_is_gated_by_the_off_switch(monkeypatch):
     monkeypatch.setattr(routes, "OFFLINE_QUEUE", False)
     html = _client("prep_owner").get("/mark?subject=Prep+Owned+101&section=P1").get_data(as_text=True)
     assert 'id="offlineSync"' not in html
+    assert 'id="offlineSyncDates"' in html
 
     monkeypatch.setattr(routes, "OFFLINE_QUEUE", True)
     html = _client("prep_owner").get("/mark?subject=Prep+Owned+101&section=P1").get_data(as_text=True)
     assert 'id="offlineSync"' in html
     assert 'id="offlineSyncBtn"' in html
+    assert "Send saved marks" in html
     assert "offline_sync.js" in html
+
+
+def test_mark_and_offline_pages_share_plain_status_and_device_wording(monkeypatch):
+    monkeypatch.setattr(routes, "OFFLINE_QUEUE", False)
+    mark_html = _client("prep_owner").get(
+        "/mark?subject=Prep+Owned+101&section=P1").get_data(as_text=True)
+    offline_html = app.test_client().get("/offline").get_data(as_text=True)
+    for html in (mark_html, offline_html):
+        assert 'id="offlineStatusLine"' in html
+        assert 'id="offlineConnectionStatus"' in html
+        assert 'id="offlineWaitingStatus"' in html
+        assert "data-queue-enabled=\"false\"" in html
+    assert "Send saved marks" not in mark_html
+    assert "Send saved marks" not in offline_html
+    assert "Get this section ready for no signal" in mark_html
+    assert "student names are stored on this device" in mark_html
+
+
+def test_mark_save_button_explains_where_attendance_is_saved():
+    html = _client("prep_owner").get(
+        "/mark?subject=Prep+Owned+101&section=P1&date=2026-11-30").get_data(as_text=True)
+    assert "Save to school records" in html
+    with open(os.path.join(PROJECT_ROOT, "static", "js", "mark.js"), encoding="utf-8") as fh:
+        source = fh.read()
+    assert "Attendance saved to school records." in source
+    assert "Attendance saved on this device. It has not been sent to school records yet." in source
 
 
 def test_prepare_returns_versions_for_requested_dates():
@@ -258,7 +286,7 @@ def test_prepare_returns_versions_for_requested_dates():
 def test_monitor_mark_page_offers_prepare_only_for_assigned_section():
     html = _client("prep_monitor").get(
         "/mark?subject=Prep+Monitored+101&section=M1").get_data(as_text=True)
-    assert "Prepare for offline" in html
+    assert "Get this section ready for no signal" in html
     assert 'data-section="M1"' in html
 
     other_section = _client("prep_monitor").get(
@@ -269,7 +297,7 @@ def test_monitor_mark_page_offers_prepare_only_for_assigned_section():
 def test_admin_mark_page_offers_prepare_for_unowned_section():
     html = _client("prep_admin").get(
         "/mark?subject=Prep+Shared+101&section=S1").get_data(as_text=True)
-    assert "Prepare for offline" in html
+    assert "Get this section ready for no signal" in html
     assert 'data-section="S1"' in html
 
 
@@ -290,14 +318,14 @@ def test_indexeddb_storage_expiry_replacement_and_remove():
     assert data["replacement"]["subject"] == "Subject B"
     assert data["replacement"]["section"] == "Section 2"
     assert data["countAfterReplace"] == 1
-    assert "unsynced attendance draft" in data["warning"]
+    assert "attendance record" in data["warning"]
     assert data["removed"] is True
 
 
 def test_mark_page_hides_the_button_when_switched_off(monkeypatch):
     monkeypatch.setattr(routes, "OFFLINE_PREPARE", False)
     html = _client("prep_owner").get("/mark?subject=Prep+Owned+101&section=P1").get_data(as_text=True)
-    assert "Prepare for offline" not in html
+    assert "Get this section ready for no signal" not in html
 
 
 def test_student_cannot_open_the_marking_page():
@@ -328,8 +356,8 @@ def test_replacement_warns_about_existing_attendance_drafts():
     with open(PREPARE_JS, encoding="utf-8") as fh:
         source = fh.read()
     assert "attendance_draft_" in source
-    assert "unsynced attendance draft" in source
-    assert "will not sync or delete those drafts" in source
+    assert "attendance record" in source
+    assert "will not send or delete those records" in source
 
 
 def test_logout_page_runs_prepared_record_cleanup():

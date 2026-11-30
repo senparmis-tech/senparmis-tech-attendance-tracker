@@ -136,6 +136,7 @@ function saveDraft() {
   };
   localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
   lastSavedState = state;
+  window.dispatchEvent(new Event('attendance-offline-marks-changed'));
 }
 
 function loadDraft() {
@@ -149,7 +150,7 @@ function loadDraft() {
     students.forEach(s => { if (map.has(s.row)) { s.code = map.get(s.row); restored++; } });
     if (els.topic && state.topic) els.topic.value = state.topic;
     if (restored > 0) {
-      toast(`Restored ${restored} unsaved mark${restored > 1 ? 's' : ''} from draft`, 'ok');
+      toast(`Restored ${restored} saved mark${restored > 1 ? 's' : ''} from this device.`, 'ok');
       return true;
     }
     return false;
@@ -159,15 +160,17 @@ function loadDraft() {
 function clearDraft() {
   localStorage.removeItem(STORAGE_KEY);
   lastSavedState = null;
+  window.dispatchEvent(new Event('attendance-offline-marks-changed'));
 }
 
 // --- Utility: Online/Offline ---
 function updateOnlineStatus() {
   isOnline = navigator.onLine;
   document.body.classList.toggle('offline', !isOnline);
-  if (els.saveBtn) els.saveBtn.title = isOnline ? 'Save (Ctrl+S)' : 'Save (Offline - will sync when online)';
-  if (!isOnline) toast('You\'re offline. Changes saved locally.', 'warn');
-  else if (pendingSync) { toast('Back online — syncing...', 'ok'); syncPending(); }
+  if (els.saveBtn) els.saveBtn.title = isOnline ? 'Save to school records (Ctrl+S)' : 'Save on this device';
+  if (els.saveText && !els.saveBtn.disabled) els.saveText.textContent = isOnline ? 'Save to school records' : 'Save on this device';
+  if (!isOnline) toast('No signal. Changes will be saved on this device.', 'warn');
+  else if (pendingSync) { toast('Online again. Sending saved attendance to school records.', 'ok'); syncPending(); }
 }
 window.addEventListener('online', updateOnlineStatus);
 window.addEventListener('offline', updateOnlineStatus);
@@ -326,7 +329,7 @@ function paint() {
   });
 
   if (els.saveDot) els.saveDot.classList.toggle('dirty', dirty);
-  if (els.saveText) els.saveText.textContent = dirty ? 'Save *' : 'Save';
+  if (els.saveText) els.saveText.textContent = dirty ? (isOnline ? 'Save to school records *' : 'Save on this device *') : (isOnline ? 'Save to school records' : 'Save on this device');
   if (els.saveBtn) els.saveBtn.classList.toggle('dirty', dirty);
 
   if (els.rollView.style.display !== 'none') renderRollCall();
@@ -580,11 +583,11 @@ async function saveAttendance(silent = false) {
       wasRecorded = true;
       clearDraft();
       haptic('success');
-      if (!silent) toast('Saved ✓', 'ok');
+      if (!silent) toast('Attendance saved to school records.', 'ok');
       const badgeSlot = document.querySelector('.date-badge-slot');
       if (badgeSlot) badgeSlot.innerHTML = '<span class="badge done">✓ Saved</span>';
       if (els.saveDot) els.saveDot.classList.remove('dirty');
-      if (els.saveText) els.saveText.textContent = 'Save';
+      if (els.saveText) els.saveText.textContent = isOnline ? 'Save to school records' : 'Save on this device';
       pendingSync = false;
       return true;
     } else {
@@ -595,11 +598,11 @@ async function saveAttendance(silent = false) {
     saveDraft(); // Keep local draft
     if (!isOnline) {
       pendingSync = true;
-      if (!silent) toast('Saved offline. Will sync when online.', 'warn');
+      if (!silent) toast('Attendance saved on this device. It has not been sent to school records yet.', 'warn');
     } else {
-      if (!silent) toast('Save failed: ' + err.message, 'err');
+      if (!silent) toast('Attendance could not be saved to school records. A copy is saved on this device; check the error and try again.', 'warn');
     }
-    if (els.saveText) els.saveText.textContent = dirty ? 'Save *' : 'Save';
+    if (els.saveText) els.saveText.textContent = isOnline ? 'Save to school records' : 'Save on this device';
     return false;
   } finally {
     els.saveBtn.disabled = false;

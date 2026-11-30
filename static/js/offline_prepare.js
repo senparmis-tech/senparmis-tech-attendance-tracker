@@ -1,4 +1,4 @@
-// "Prepare for offline" (plan step 5).
+// Make a section ready for marking when there is no signal (plan step 5).
 //
 // Fetches the current section's names once while online and keeps them on this device in
 // IndexedDB only. Roster data never goes to localStorage or the service-worker cache, and it never
@@ -144,7 +144,7 @@
 
   function describe(record) {
     var daysLeft = Math.max(0, Math.ceil((record.expiresAt - Date.now()) / 86400000));
-    return 'Prepared for offline · ' + record.students.length + ' students · expires in ' +
+    return 'This section is ready for no signal · ' + record.students.length + ' students · available for ' +
       daysLeft + (daysLeft === 1 ? ' day' : ' days');
   }
 
@@ -159,21 +159,21 @@
       }
       if (removeBtn) removeBtn.style.display = 'none';
       if (!record) {
-        setStatus('Not prepared for offline yet.');
+        setStatus('This section is not ready for no signal.');
       } else if (record.accountId !== accountId) {
-        setStatus('Another account has a section prepared on this device.');
+        setStatus('A different account has a section ready on this device. Remove it before preparing this section.');
       } else {
-        setStatus('Another section is prepared on this device (' + record.subject + ' · ' +
+        setStatus('Another section is ready on this device (' + record.subject + ' · ' +
           record.section + ').');
       }
     }).catch(function () {
-      setStatus('Offline preparation is not available in this browser.');
+      setStatus('This browser cannot save a section for no signal.');
     });
   }
 
   function prepare() {
     if (!navigator.onLine) {
-      setStatus('Connect to the internet to prepare this section.');
+      setStatus('Connect to the internet to get this section ready.');
       return;
     }
     btn.disabled = true;
@@ -182,9 +182,9 @@
       if (replacingAnother) {
         var label = existing.subject + ' · ' + existing.section;
         var drafts = pendingDraftCount();
-        var warning = drafts ? '\n\n' + drafts + ' unsynced attendance draft' +
-          (drafts === 1 ? ' is' : 's are') + ' stored on this device. Replacing the prepared roster will not sync or delete those drafts.' : '';
-        if (!window.confirm('Replace the prepared section (' + label + ') with ' + subject + ' · ' + section + '?' + warning)) {
+        var warning = drafts ? '\n\n' + drafts + ' attendance record' +
+          (drafts === 1 ? ' is' : 's are') + ' saved on this device. Replacing the section will not send or delete those records.' : '';
+        if (!window.confirm('Replace the section ready on this device (' + label + ') with ' + subject + ' · ' + section + '?' + warning)) {
           return null;
         }
       }

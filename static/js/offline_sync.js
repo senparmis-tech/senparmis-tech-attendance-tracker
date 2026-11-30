@@ -64,18 +64,13 @@
   function refresh(keepMessage) {
     return readAll(MARKS_STORE).then(function (all) {
       var queue = pendingMarks(all);
-      var pending = queue.filter(function (mark) {
+      if (!keepMessage) {
+        if (!queue.length) setStatus('No saved marks are waiting to be sent.');
+        else setStatus('Choose Send saved marks to send the oldest date that is ready.');
+      }
+      button.disabled = syncing || !navigator.onLine || !queue.some(function (mark) {
         return mark.syncState !== 'needs_review' && mark.syncState !== 'conflict';
       });
-      var reviewCount = queue.length - pending.length;
-      if (!keepMessage) {
-        if (!queue.length) setStatus('No offline marks are waiting to sync.');
-        else setStatus(queue.length + ' offline mark' + (queue.length === 1 ? '' : 's') +
-          ' on this device' + (reviewCount ? ' · ' + reviewCount + ' need review' : '') + '.');
-      }
-      button.disabled = syncing || !navigator.onLine || !pending.length;
-      if (!keepMessage && !navigator.onLine && queue.length) setStatus(queue.length + ' offline mark' +
-        (queue.length === 1 ? '' : 's') + ' waiting. Connect to sync.');
       return queue;
     }).catch(function (err) {
       setStatus(err && err.message ? err.message : 'Could not read offline marks.');
@@ -112,8 +107,8 @@
     if (skippedNames.length) {
       records.skippedNames = skippedNames;
       return updatePreparedVersion(day, version, records).then(function () {
-        setStatus('Not all names were saved: ' + skippedNames.join(', ') +
-          '. This date stays on this device and needs review.');
+        setStatus('Some names were not saved: ' + skippedNames.join(', ') +
+          '. These marks stay on this device. Check the current section roster before sending this date again.');
       });
     }
     return updatePreparedVersion(day, version).then(function () {
@@ -122,7 +117,10 @@
         records.forEach(function (mark) { store.delete(mark.key); });
       });
     }).then(function () {
-      setStatus('Saved ' + day + ' to the server.');
+      setStatus('Marks for ' + day + ' were sent to school records.');
+      if (typeof window.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
+        window.dispatchEvent(new CustomEvent('attendance-offline-date-sent', { detail: { date: day } }));
+      }
     });
   }
 
@@ -145,17 +143,17 @@
 
   function syncOneDate() {
     if (syncing) return;
-    if (!navigator.onLine) { setStatus('Connect to the internet before syncing.'); return; }
+    if (!navigator.onLine) { setStatus('No signal. These marks are still on this device.'); return; }
     syncing = true;
     button.disabled = true;
     readAll(MARKS_STORE).then(function (all) {
       var queue = pendingMarks(all);
       var day = chooseOldestDate(queue);
-      if (!day) { setStatus(queue.length ? 'All remaining marks need review.' : 'No offline marks are waiting to sync.'); return; }
+      if (!day) { setStatus(queue.length ? 'These dates cannot be sent yet. Read each date message below for what to do next.' : 'No saved marks are waiting to be sent.'); return; }
       var records = queue.filter(function (mark) { return mark.date === day && mark.syncState !== 'needs_review'; });
       var baseVersion = records[0].base_version;
       if (!Number.isInteger(baseVersion) || records.some(function (mark) { return mark.base_version !== baseVersion; })) {
-        return failDate(records, 'needs_review', 'This date has no consistent saved server version. Its marks were kept for review.');
+        return failDate(records, 'needs_review', 'We could not check whether school records changed for this date. These marks are still on this device. Ask an administrator to review this date.');
       }
       var queuedAt = Math.min.apply(null, records.map(function (mark) { return Number(mark.queuedAt || mark.updatedAt); }));
       var payload = {
@@ -175,7 +173,7 @@
         clientId: records[0].clientId || '',
         queuedAt: queuedAt,
       };
-      setStatus('Syncing ' + day + '…');
+      setStatus('Sending marks for ' + day + '…');
       return fetch(saveUrl, {
         method: 'POST',
         headers: window.eclaroCsrfHeaders({ 'Content-Type': 'application/json', 'Accept': 'application/json' }),
@@ -183,23 +181,26 @@
       }).then(function (response) {
         return response.json().catch(function () { return {}; }).then(function (data) {
           if (response.status === 401 || response.status === 403) {
-            return failDate(records, 'needs_sign_in', 'Sign in again before syncing. These marks are still on this device.');
+            return failDate(records, 'needs_sign_in', 'Your sign-in ended before these marks were sent. They are still on this device. Sign in again, then choose Send saved marks.');
           }
           if (response.status === 409) {
-            return failDate(records, 'conflict', 'This date’s server version changed since this device started marking. An earlier save from this device may already have reached the server. The queued marks are still on this device; conflict review is not available yet.');
+            return failDate(records, 'conflict', 'School records for this date changed after these marks were made. An earlier save from this device may already have arrived. Keep these marks on this device and ask an administrator to compare this date before deciding what to save.');
           }
           if (!response.ok || !data.ok) {
-            return failDate(records, 'rejected', data.error || 'The server rejected this date. Its marks were kept.');
+            return failDate(records, 'rejected', 'School records did not accept these marks. They are still on this device. Open this date in Mark and check the message before trying again.');
           }
           return resolveDate(records, Array.isArray(data.skipped) ? data.skipped : [], data.version);
         });
       }).catch(function () {
-        return failDate(records, 'network_error', 'Could not reach the server. This date and later marks are still on this device.');
+        return failDate(records, 'network_error', 'Could not reach school records. These marks are still on this device. Connect, then choose Send saved marks.');
       });
     }).catch(function (err) {
       setStatus(err && err.message ? err.message : 'Could not read offline marks.');
     }).then(function () {
       syncing = false;
+      if (typeof window.dispatchEvent === 'function' && typeof Event === 'function') {
+        window.dispatchEvent(new Event('attendance-offline-marks-changed'));
+      }
       return refresh(true);
     });
   }

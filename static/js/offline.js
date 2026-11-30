@@ -181,6 +181,9 @@
       });
       var count = dayRecords.filter(function (mark) { return !!mark.code; }).length;
       marksStatus.textContent = count + (count === 1 ? ' mark' : ' marks') + ' saved on this device today.';
+      if (typeof window.dispatchEvent === 'function' && typeof Event === 'function') {
+        window.dispatchEvent(new Event('attendance-offline-marks-changed'));
+      }
       return dayRecords;
     });
   }
@@ -208,11 +211,11 @@
       preparedDateEl.textContent = new Date(Number(record.preparedAt)).toLocaleString();
       expiredNotice.hidden = !expired;
       expiredNotice.textContent = expired
-        ? 'This section was prepared more than seven days ago. Marks are viewable, but new marks and edits are locked.'
+        ? 'This section was made ready more than seven days ago. You can view saved marks, but cannot add or change them. Connect and get this section ready again to continue marking.'
         : '';
       legacyDraftNotice.hidden = !legacyDraft;
       legacyDraftNotice.textContent = legacyDraft
-        ? 'A saved draft for this section and date exists in the normal Mark screen. This offline slice has not merged that draft, so editing is locked to prevent two copies.'
+        ? 'Attendance for this date is already saved from the Mark page. To avoid keeping two copies, reconnect and review that attendance on the Mark page before making changes.'
         : '';
       return refreshMarks().then(function () {
         studentList.replaceChildren();

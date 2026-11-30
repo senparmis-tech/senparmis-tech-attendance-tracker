@@ -1,6 +1,13 @@
 {% extends "base.html" %}
 {% block title %}Mark Attendance · {{ subject }}{% if section %} ({{ section }}){% endif %}{% endblock %}
+{% block extra_css %}{{ super() }}<link rel="stylesheet" href="{{ url_for('static', filename='css/offline-status.css') }}">{% endblock %}
 {% block body %}
+<p class="offline-status-line" id="offlineStatusLine" role="status" aria-live="polite"
+   data-queue-enabled="{{ 'true' if offline_queue else 'false' }}">
+  <span id="offlineConnectionStatus">Checking connection</span>
+  <span aria-hidden="true"> · </span>
+  <span id="offlineWaitingStatus">Checking marks saved on this device</span>
+</p>
 {% if not subject %}
 <div class="card" style="padding:28px 20px;text-align:center">
   <div style="color:var(--muted);margin-bottom:12px">
@@ -80,11 +87,13 @@
      data-subject="{{ subject }}"
      data-section="{{ section or '' }}"
      data-endpoint="{{ url_for('api_offline_roster') }}">
-  <button type="button" class="btn small primary" id="offlinePrepareBtn">Prepare for offline</button>
-  <span id="offlinePrepareStatus" class="muted" style="font-size:12.5px">Not prepared for offline yet.</span>
-  <button type="button" class="btn small" id="offlinePrepareRemove" style="display:none">Remove</button>
-  <p class="muted" style="font-size:11.5px;margin:0;flex-basis:100%">
-    Not for shared devices: a prepared section's names can be read by anyone holding this phone.
+  <span id="offlinePrepareStatus" class="offline-prepare-status" role="status" aria-live="polite">This section is not ready for no signal.</span>
+  <div class="offline-prepare-actions">
+    <button type="button" class="btn small primary" id="offlinePrepareBtn">Get this section ready for no signal</button>
+    <button type="button" class="btn small" id="offlinePrepareRemove" style="display:none">Remove saved section</button>
+  </div>
+  <p class="offline-shared-warning">
+    Shared device warning: student names are stored on this device and may be seen by anyone using it. Remove this section before sharing the device.
   </p>
 </div>
 {% endif %}
@@ -96,10 +105,11 @@
      data-subject="{{ subject }}"
      data-section="{{ section or '' }}"
      data-save-endpoint="{{ url_for('api_save') }}">
-  <button type="button" class="btn small primary" id="offlineSyncBtn">Sync one date</button>
-  <span id="offlineSyncStatus" class="muted" role="status" aria-live="polite" style="font-size:12.5px">Checking this device for offline marks…</span>
+  <button type="button" class="btn small primary" id="offlineSyncBtn">Send saved marks</button>
+  <span id="offlineSyncStatus" class="muted" role="status" aria-live="polite" style="font-size:14px">Checking marks saved on this device…</span>
 </div>
 {% endif %}
+<ul id="offlineSyncDates" class="offline-date-status-list" aria-label="Saved marks by date"></ul>
 
 {% if not date_iso %}
 <div class="card" style="text-align:center;padding:32px 16px">
@@ -248,7 +258,7 @@ document.getElementById('dateIn').onchange = e => {
   </div>
   <button class="btn primary save-btn" id="save" type="button">
     <span class="save-status-dot" id="saveDot"></span>
-    <span id="saveBtnText">Save</span>
+    <span id="saveBtnText">Save to school records</span>
   </button>
 </div>
 
@@ -275,4 +285,5 @@ document.getElementById('dateIn').onchange = e => {
 {% endif %}
 <script src="{{ url_for('static', filename='js/offline_prepare.js') }}"></script>
 {% if offline_queue %}<script src="{{ url_for('static', filename='js/offline_sync.js') }}"></script>{% endif %}
+<script src="{{ url_for('static', filename='js/offline_status.js') }}"></script>
 {% endblock %}

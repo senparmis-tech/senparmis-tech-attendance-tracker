@@ -113,7 +113,7 @@ def test_offline_shell_is_public_and_carries_no_data():
     html = r.get_data(as_text=True)
     assert 'id="offlineApp"' in html
     assert "/static/js/offline.js" in html
-    assert "not for shared devices" in html.lower()
+    assert "shared device warning" in html.lower()
     lowered = html.lower()
     for leaked in ("sample student", "college algebra", "mmw", "csrf", "sw_admin",
                    "service worker admin"):
@@ -242,7 +242,7 @@ def test_worker_install_caches_only_the_shell_and_static_and_activate_deletes_ol
     assert all(url == "/offline" or url.startswith("/static/") for url in data["precached"]), data["precached"]
     assert "attendance-v4-csrf" in data["deleted"], "old caches must be deleted on activate"
     assert "attendance-static-v6" in data["deleted"], "the previous cache version must be dropped"
-    assert "attendance-static-v7" not in data["deleted"], "the current cache must be kept"
+    assert "attendance-static-v8" not in data["deleted"], "the current cache must be kept"
 
 
 # ------------------------------------------------------------- registration

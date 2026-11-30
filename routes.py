@@ -114,7 +114,7 @@ def offline():
     """
     if not OFFLINE_ENABLED:
         return "Not found", 404
-    return render_template("offline.html")
+    return render_template("offline.html", offline_queue=OFFLINE_QUEUE)
 
 
 @app.route("/api/offline_roster")
