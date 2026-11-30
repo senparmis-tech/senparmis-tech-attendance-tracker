@@ -817,26 +817,33 @@ def reimport_from_excel():
     return mutate(run)
 
 
-def mutate(fn):
+def mutate(fn, immediate=False):
     """Run ``fn(conn)`` as one all-or-nothing change, with backups around it."""
     ensure_db()
     with write_lock:
         backup_workbook("auto", BACKUP_EVERY_MIN)
         with _Tx() as conn:
+            if immediate:
+                # Acquire SQLite's write reservation before a version read, so a
+                # competing versioned save cannot pass the same comparison.
+                conn.execute("BEGIN IMMEDIATE")
             result = fn(conn)
         backup_latest()
         return result
 
 
 # ------------------------------------------------------------ writing data
-def apply_marks(subject, d, topic, items, new_names=(), section=None):
+def apply_marks(subject, d, topic, items, new_names=(), section=None, base_version=None):
     def run(conn):
         if is_subject_archived(subject):
             raise ValueError(f"Subject '{subject}' is archived. Unarchive it first to record attendance.")
         sec = _section_of(conn, subject, section)
         iso = d.isoformat()
-        row = conn.execute("SELECT id, period_id FROM sessions WHERE section_id = ? AND date = ?",
+        row = conn.execute("SELECT id, period_id, version FROM sessions WHERE section_id = ? AND date = ?",
                            (sec, iso)).fetchone()
+        current_version = row["version"] if row else 0
+        if base_version is not None and base_version != current_version:
+            return {"conflict": True, "version": current_version}
         created = row is None
         topic_clean = safe_text(topic) or None
         if created:
@@ -885,8 +892,11 @@ def apply_marks(subject, d, topic, items, new_names=(), section=None):
                 conn.execute("DELETE FROM attendance WHERE enrollment_id = ? AND session_id = ?", (eid, sess))
             changes.append((name, old, code))
             saved += 1
-        return {"saved": saved, "created": created, "changes": changes, "added": added}
-    return mutate(run)
+        conn.execute("UPDATE sessions SET version = version + 1 WHERE id = ?", (sess,))
+        version = conn.execute("SELECT version FROM sessions WHERE id = ?", (sess,)).fetchone()["version"]
+        return {"saved": saved, "created": created, "changes": changes, "added": added,
+                "conflict": False, "version": version}
+    return mutate(run, immediate=base_version is not None)
 
 
 def delete_date(subject, d, section=None):

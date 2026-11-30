@@ -153,11 +153,16 @@ MIGRATIONS = [
     """,
     # 10: persistent login rate-limiting table (survives server restarts).
     """
-    CREATE TABLE login_attempts (
+    CREATE TABLE IF NOT EXISTS login_attempts (
         key   TEXT PRIMARY KEY,
         count INTEGER NOT NULL DEFAULT 0,
         until REAL NOT NULL DEFAULT 0
     );
+    """,
+    # 11: version each section/date attendance session for optimistic conflict checks.
+    # Existing sessions start at version 0; the next successful save bumps them to 1.
+    """
+    ALTER TABLE sessions ADD COLUMN version INTEGER NOT NULL DEFAULT 0;
     """,
 ]
 

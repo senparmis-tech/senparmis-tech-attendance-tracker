@@ -282,6 +282,11 @@ def api_save():
     items = body.get("marks")
     if not d or not isinstance(items, list) or len(items) > 1000:
         return jsonify(ok=False, error="That request was not understood."), 400
+    has_base_version = "base_version" in body
+    base_version = body.get("base_version") if has_base_version else None
+    if has_base_version and (not isinstance(base_version, int) or isinstance(base_version, bool)
+                             or base_version < 0):
+        return jsonify(ok=False, error="That request was not understood."), 400
     clean = [{"row": it.get("row"), "name": it.get("name"), "code": it.get("code"), "clear": bool(it.get("clear"))}
              for it in items if isinstance(it, dict)]
     new_raw = body.get("new_students")
@@ -289,9 +294,12 @@ def api_save():
     section = clean_name(str(body.get("section") or "")) or None
     try:
         res = apply_marks(str(body.get("subject", "")), d, str(body.get("topic", ""))[:120],
-                          clean, new_names, section=section)
+                          clean, new_names, section=section, base_version=base_version)
     except ValueError as err:
         return jsonify(ok=False, error=str(err)), 400
+    if res.get("conflict"):
+        return jsonify(ok=False, conflict=True, version=res["version"],
+                       error="This date was changed on another device. Review it before overwriting."), 409
     subject = str(body.get("subject", ""))
     sec_tag = f" ({section})" if section else ""
     counts = {"p": 0, "x": 0, "l": 0, "e": 0, "r": 0, "": 0}
@@ -317,7 +325,7 @@ def api_save():
     if res["added"]:
         detail += " · New students added: " + short_list(res["added"], 15)
     log_change(action, subject + sec_tag, detail)
-    return jsonify(ok=True, saved=res["saved"])
+    return jsonify(ok=True, saved=res["saved"], version=res["version"])
 
 
 @app.route("/scan")

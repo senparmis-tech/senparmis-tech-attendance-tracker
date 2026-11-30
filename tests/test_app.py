@@ -7,6 +7,8 @@ import os
 import sys
 import tempfile
 import hashlib
+from datetime import date
+from concurrent.futures import ThreadPoolExecutor
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 _tmp = tempfile.mkdtemp(prefix="attendance_test_")
@@ -114,6 +116,153 @@ def test_save_attendance_and_database_roundtrip():
     by_name = {s["name"]: sd["cells"].get((s["row"], day["col"]), "") for s in sd["students"]}
     assert by_name["Sample Student A"] == "p" and by_name["Sample Student B"] == ""
     assert post_with_csrf(c, "/api/save", json={"subject": "Nope", "date": "2026-11-10", "marks": []}).status_code == 400
+
+
+def _session_version(subject, section, day):
+    conn = db.connect()
+    try:
+        row = conn.execute(
+            "SELECT s.version FROM sessions s JOIN sections sec ON sec.id = s.section_id "
+            "JOIN subjects sub ON sub.id = sec.subject_id WHERE sub.name = ? AND sec.name = ? AND s.date = ?",
+            (subject, section, day)).fetchone()
+        return row[0] if row else None
+    finally:
+        conn.close()
+
+
+def test_legacy_save_still_works_and_bumps_session_version():
+    client = _teacher_api_client()
+    payload = {"subject": "MMW", "section": "BSCS-1A", "date": "2031-02-03", "topic": "First",
+               "marks": [{"name": "Sample Student A", "code": "p"}]}
+    first = post_with_csrf(client, "/api/save", json=payload)
+    assert first.status_code == 200 and first.get_json()["version"] == 1
+    payload["topic"] = "Legacy update"
+    second = post_with_csrf(client, "/api/save", json=payload)
+    assert second.status_code == 200 and second.get_json()["version"] == 2
+    assert _session_version("MMW", "BSCS-1A", "2031-02-03") == 2
+
+
+def test_matching_base_version_is_applied_and_bumped():
+    client = _teacher_api_client()
+    payload = {"subject": "MMW", "section": "BSCS-1A", "date": "2031-02-04", "topic": "Before",
+               "marks": [{"name": "Sample Student A", "code": "p"}]}
+    assert post_with_csrf(client, "/api/save", json=payload).get_json()["version"] == 1
+    payload.update(base_version=1, topic="After", marks=[{"name": "Sample Student A", "code": "x"}])
+    response = post_with_csrf(client, "/api/save", json=payload)
+    assert response.status_code == 200 and response.get_json()["version"] == 2
+    assert _session_version("MMW", "BSCS-1A", "2031-02-04") == 2
+    data = store.load_data()["MMW"]
+    day = next(d for d in data["dates"] if d["date"].isoformat() == "2031-02-04")
+    assert day["topic"] == "After"
+    student = next(s for s in data["students"] if s["name"] == "Sample Student A")
+    assert data["cells"][(student["row"], day["col"])] == "x"
+
+
+def test_stale_base_version_writes_nothing():
+    client = _teacher_api_client()
+    payload = {"subject": "MMW", "section": "BSCS-1A", "date": "2031-02-05", "topic": "Keep topic",
+               "marks": [{"name": "Sample Student A", "code": "p"}]}
+    assert post_with_csrf(client, "/api/save", json=payload).get_json()["version"] == 1
+    stale = {"subject": "MMW", "section": "BSCS-1A", "date": "2031-02-05", "base_version": 0,
+             "topic": "Must not replace", "new_students": ["Must Not Be Added"],
+             "marks": [{"name": "Sample Student A", "code": "", "clear": True}]}
+    response = post_with_csrf(client, "/api/save", json=stale)
+    assert response.status_code == 409
+    assert response.get_json()["conflict"] is True and response.get_json()["version"] == 1
+    assert _session_version("MMW", "BSCS-1A", "2031-02-05") == 1
+    data = store.load_data()["MMW"]
+    day = next(d for d in data["dates"] if d["date"].isoformat() == "2031-02-05")
+    assert day["topic"] == "Keep topic"
+    student = next(s for s in data["students"] if s["name"] == "Sample Student A")
+    assert data["cells"][(student["row"], day["col"])] == "p"
+    assert "Must Not Be Added" not in {s["name"] for s in data["students"]}
+
+
+def test_no_session_has_base_version_zero_and_second_starter_is_stale():
+    client = _teacher_api_client()
+    first = {"subject": "MMW", "section": "BSCS-1A", "date": "2031-02-06", "base_version": 0,
+             "topic": "First device", "marks": [{"name": "Sample Student A", "code": "p"}]}
+    created = post_with_csrf(client, "/api/save", json=first)
+    assert created.status_code == 200 and created.get_json()["version"] == 1
+    second = dict(first, topic="Second device", new_students=["No side effect"])
+    stale = post_with_csrf(client, "/api/save", json=second)
+    assert stale.status_code == 409 and stale.get_json()["version"] == 1
+    data = store.load_data()["MMW"]
+    day = next(d for d in data["dates"] if d["date"].isoformat() == "2031-02-06")
+    assert day["topic"] == "First device"
+    assert "No side effect" not in {s["name"] for s in data["students"]}
+    assert _session_version("MMW", "BSCS-1A", "2031-02-06") == 1
+
+
+def test_concurrent_saves_from_no_session_only_one_base_version_wins():
+    payloads = [("Device 1", "p"), ("Device 2", "x")]
+    def save(pair):
+        topic, code = pair
+        return store.apply_marks("MMW", date.fromisoformat("2031-02-07"), topic,
+                                 [{"name": "Sample Student A", "code": code}],
+                                 section="BSCS-1A", base_version=0)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(save, payloads))
+    assert sorted(result["conflict"] for result in results) == [False, True]
+    assert sorted(result["version"] for result in results) == [1, 1]
+    assert _session_version("MMW", "BSCS-1A", "2031-02-07") == 1
+
+
+def test_schema_migration_adds_version_to_existing_session(tmp_path):
+    path = tmp_path / "version10.db"
+    conn = db.connect(str(path))
+    for version, script in enumerate(db.MIGRATIONS[:10], start=1):
+        conn.executescript(script)
+        conn.execute(f"PRAGMA user_version = {version}")
+        conn.commit()
+    subject_id = conn.execute("INSERT INTO subjects (name) VALUES ('Migration Subject')").lastrowid
+    section_id = conn.execute("INSERT INTO sections (subject_id, name) VALUES (?, 'A')", (subject_id,)).lastrowid
+    period_id = conn.execute(
+        "INSERT INTO periods (section_id, semester, term, position) VALUES (?, '1st Sem', 'Prelim', 1)",
+        (section_id,)).lastrowid
+    conn.execute("INSERT INTO sessions (section_id, date, topic, period_id) VALUES (?, ?, ?, ?)",
+                 (section_id, "2031-02-08", "Preserved topic", period_id))
+    conn.commit()
+    conn.close()
+
+    conn = db.connect(str(path))
+    db.migrate(conn)
+    row = conn.execute("SELECT date, topic, version FROM sessions").fetchone()
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == 11
+    assert tuple(row) == ("2031-02-08", "Preserved topic", 0)
+    conn.close()
+
+
+def test_migrations_recover_version9_marker_with_login_attempts_present(tmp_path):
+    path = tmp_path / "version9_with_login_attempts.db"
+    conn = db.connect(str(path))
+    for version, script in enumerate(db.MIGRATIONS[:9], start=1):
+        conn.executescript(script)
+        conn.execute(f"PRAGMA user_version = {version}")
+        conn.commit()
+    subject_id = conn.execute("INSERT INTO subjects (name) VALUES ('Marker Repair Subject')").lastrowid
+    section_id = conn.execute("INSERT INTO sections (subject_id, name) VALUES (?, 'A')", (subject_id,)).lastrowid
+    period_id = conn.execute(
+        "INSERT INTO periods (section_id, semester, term, position) VALUES (?, '1st Sem', 'Prelim', 1)",
+        (section_id,)).lastrowid
+    conn.execute("INSERT INTO sessions (section_id, date, topic, period_id) VALUES (?, ?, ?, ?)",
+                 (section_id, "2031-02-09", "Session survives", period_id))
+    conn.execute("""CREATE TABLE login_attempts (
+        key TEXT PRIMARY KEY, count INTEGER NOT NULL DEFAULT 0, until REAL NOT NULL DEFAULT 0
+    )""")
+    conn.execute("INSERT INTO login_attempts (key, count, until) VALUES ('example-hash', 3, 123.0)")
+    conn.execute("PRAGMA user_version = 9")
+    conn.commit()
+    conn.close()
+
+    conn = db.connect(str(path))
+    db.migrate(conn)
+    session = conn.execute("SELECT date, topic, version FROM sessions").fetchone()
+    login_attempt = conn.execute("SELECT key, count, until FROM login_attempts").fetchone()
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == 11
+    assert tuple(session) == ("2031-02-09", "Session survives", 0)
+    assert tuple(login_attempt) == ("example-hash", 3, 123.0)
+    conn.close()
 
 
 def test_excel_export_and_import_roundtrip():
