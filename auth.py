@@ -136,7 +136,8 @@ def fail_key():
     return remote
 
 
-PUBLIC_ENDPOINTS = {"login", "logout", "static", "subject_image", "api_login", "setup", "service_worker"}
+PUBLIC_ENDPOINTS = {"login", "logout", "static", "subject_image", "api_login", "setup",
+                    "service_worker", "offline"}
 STUDENT_ENDPOINTS = {"records", "api_records", "api_me", "api_logout"}
 MONITOR_ALLOWED_ENDPOINTS = {
     "dashboard",

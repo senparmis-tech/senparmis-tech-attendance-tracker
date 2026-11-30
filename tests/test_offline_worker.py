@@ -1,8 +1,10 @@
 """
-Tests for offline attendance plan, step 2: serve the worker, cache only public static files,
-register it in exactly one place, and tear it down when the switch is off.
+Tests for offline attendance plan steps 2 and 4: serve the worker, keep page and API responses
+out of the cache, provide a public data-free `/offline` shell that is only served when a
+navigation fails, register the worker in exactly one place, and tear everything down when the
+switch is off.
 
-Step 2 does NOT add queuing or syncing, so nothing here asserts offline saving.
+No queuing or syncing is tested here (not implemented yet).
 
 ATTENDANCE_DATA_DIR is redirected to a temporary folder before flask_app is imported.
 """
@@ -103,12 +105,38 @@ def test_offline_switch_defaults_to_on_when_the_env_var_is_absent():
         assert OFFLINE_ENABLED is True
 
 
-# --------------------------------------------------- precache: static files only
-def test_every_precached_url_is_public_static_and_returns_200(client):
+# ------------------------------------------------------- public offline shell
+def test_offline_shell_is_public_and_carries_no_data():
+    r = app.test_client().get("/offline")
+    assert r.status_code == 200, "the shell must be reachable without signing in"
+    assert "text/html" in r.headers.get("Content-Type", "")
+    html = r.get_data(as_text=True)
+    assert "not for shared devices" in html.lower()
+    lowered = html.lower()
+    for leaked in ("sample student", "college algebra", "mmw", "csrf", "sw_admin",
+                   "service worker admin"):
+        assert leaked not in lowered, f"/offline leaked {leaked!r}"
+
+
+def test_offline_shell_has_no_user_data_even_when_signed_in(client):
+    html = client.get("/offline").get_data(as_text=True).lower()
+    for leaked in ("sw_admin", "service worker admin", "sample student", "csrf"):
+        assert leaked not in html, f"/offline leaked {leaked!r} for a signed-in user"
+
+
+def test_offline_shell_is_removed_by_the_switch(monkeypatch):
+    monkeypatch.setattr(routes, "OFFLINE_ENABLED", False)
+    assert app.test_client().get("/offline").status_code == 404
+
+
+# --------------------------------------------------- precache: shell + static files
+def test_every_precached_url_is_public_and_returns_200(client):
+    """The only page in the cache is the data-free shell; everything else is static."""
     urls = _precache_urls()
     assert urls, "the worker precaches nothing"
+    assert "/offline" in urls, "the offline shell must be precached"
     for url in urls:
-        assert url.startswith("/static/"), f"{url} is not a public static file"
+        assert url == "/offline" or url.startswith("/static/"), f"{url} is not public/static"
         r = client.get(url)
         assert r.status_code == 200, f"precached {url} -> HTTP {r.status_code}"
 
@@ -146,6 +174,15 @@ def test_worker_only_caches_inside_the_static_guard():
     assert source.count("cache.addAll(") == 1
 
 
+def test_navigation_fallback_is_used_only_on_network_failure():
+    source = _source()
+    assert "navigationFallback" in source
+    assert "event.request.mode === 'navigate'" in source
+    helper = source.split("async function navigationFallback(request)")[1].split("\nasync function")[0]
+    assert "caches.match('/offline')" in helper, "the fallback must serve the public shell"
+    assert "cache.put(" not in helper, "navigation responses must never be cached"
+
+
 # --------------------------------------- behaviour of the worker (stubbed in Node)
 def _run_harness():
     result = subprocess.run([NODE, HARNESS, SW_SOURCE], capture_output=True, text=True, timeout=60)
@@ -154,14 +191,25 @@ def _run_harness():
 
 
 @pytest.mark.skipif(NODE is None, reason="node is not installed, so the worker cannot be executed")
-def test_worker_never_handles_pages_or_api_responses():
+def test_successful_navigation_is_passed_through_and_never_cached():
+    data = _run_harness()
+    assert data["handled"]["page"] is True, "navigations are handled so a failure can be caught"
+    assert data["pageBody"] == "page-from-network", "a live navigation must get the network page"
+    assert data["pageCached"] is False, "a real page must never be written to the cache"
+
+
+@pytest.mark.skipif(NODE is None, reason="node is not installed, so the worker cannot be executed")
+def test_failed_navigation_serves_only_the_public_shell():
     data = _run_harness()
     handled = data["handled"]
-    assert handled["page"] is False, "page HTML must never be served from the worker"
-    assert handled["records"] is False
-    assert handled["api"] is False
+    assert handled["records"] is True
+    assert data["failedNavigationBody"] == "precached", (
+        "a failed navigation must serve the cached /offline shell"
+    )
+    assert handled["api"] is False, "API responses must never be handled"
     assert handled["crossOrigin"] is False
     assert handled["postStatic"] is False
+    assert handled["staticAsset"] is True
     assert data["firstScenarioPuts"] == ["https://example.test/static/css/app.css"], data["firstScenarioPuts"]
 
 
@@ -185,11 +233,13 @@ def test_updated_static_file_replaces_the_cached_copy():
 
 
 @pytest.mark.skipif(NODE is None, reason="node is not installed, so the worker cannot be executed")
-def test_worker_install_caches_only_static_and_activate_deletes_old_caches():
+def test_worker_install_caches_only_the_shell_and_static_and_activate_deletes_old_caches():
     data = _run_harness()
-    assert data["precached"] and all(url.startswith("/static/") for url in data["precached"])
+    assert "/offline" in data["precached"], "the shell must be precached"
+    assert all(url == "/offline" or url.startswith("/static/") for url in data["precached"]), data["precached"]
     assert "attendance-v4-csrf" in data["deleted"], "old caches must be deleted on activate"
-    assert "attendance-static-v5" not in data["deleted"], "the current cache must be kept"
+    assert "attendance-static-v5" in data["deleted"], "the previous cache version must be dropped"
+    assert "attendance-static-v6" not in data["deleted"], "the current cache must be kept"
 
 
 # ------------------------------------------------------------- registration

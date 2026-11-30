@@ -6,9 +6,11 @@
 // network fails, so an updated file replaces the copy held on the device.
 // ============================================================================
 
-const CACHE_NAME = 'attendance-static-v5';
-// Public, non-personal files only. Every entry must exist (HTTP 200) or install fails.
+const CACHE_NAME = 'attendance-static-v6';
+// Public, non-personal files only. '/offline' is the data-free shell; every entry must return
+// HTTP 200 or installation fails.
 const STATIC_ASSETS = [
+  '/offline',
   '/static/css/app.css',
   '/static/css/mark.css',
   '/static/js/mark.js',
@@ -45,12 +47,30 @@ self.addEventListener('fetch', event => {
     return;
   }
 
-  // Everything that is not a public static file goes straight to the network: no page HTML,
-  // no /api/ responses, no cross-origin requests, no POSTs.
-  if (!isCacheableStatic(event.request, url)) return;
+  // Public static files: network-first, with the cache used only when the network fails.
+  if (isCacheableStatic(event.request, url)) {
+    event.respondWith(networkFirst(event.request));
+    return;
+  }
 
-  event.respondWith(networkFirst(event.request));
+  // Page navigations: pass straight through to the network and NEVER cache the response.
+  // Only when the network fails is the public shell served, so a real page (with rosters)
+  // is never stored on the device.
+  if (event.request.mode === 'navigate' && url.origin === location.origin) {
+    event.respondWith(navigationFallback(event.request));
+  }
+
+  // Everything else (/api/, POSTs, cross-origin requests) is left completely alone.
 });
+
+async function navigationFallback(request) {
+  try {
+    return await fetch(request);
+  } catch (e) {
+    const shell = await caches.match('/offline');
+    return shell || new Response('Offline', { status: 503 });
+  }
+}
 
 async function networkFirst(request) {
   try {

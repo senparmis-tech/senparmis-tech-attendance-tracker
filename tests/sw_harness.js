@@ -40,7 +40,7 @@ const cache = {
 const caches = {
   open: async () => cache,
   match: async (request) => stored.get(keyOf(request)),
-  keys: async () => ['attendance-v4-csrf', 'attendance-static-v5'],
+  keys: async () => ['attendance-v4-csrf', 'attendance-static-v5', 'attendance-static-v6'],
   delete: async (key) => { out.deleted.push(key); },
 };
 
@@ -87,28 +87,39 @@ function fireFetch(url, method = 'GET', mode = 'no-cors') {
   await runWaitUntil(handlers.install, {});
   await runWaitUntil(handlers.activate, {});
 
+  // 1. A successful navigation is passed through and never cached.
+  network = async () => new FakeResponse('page-from-network');
   const page = fireFetch('https://example.test/mark', 'GET', 'navigate');
+  const pageResponse = await page.responsePromise;
   out.handled.page = page.handled;
-  await page.responsePromise;
+  out.pageBody = pageResponse.body;
+  out.pageCached = out.puts.some((url) => url.includes('/mark'));
 
+  // 2. A failed navigation gets the cached public shell.
+  network = async () => { throw new Error('offline'); };
+  const failed = fireFetch('https://example.test/records', 'GET', 'navigate');
+  const failedResponse = await failed.responsePromise;
+  out.handled.records = failed.handled;
+  out.failedNavigationBody = failedResponse.body;
+
+  // 3. API requests are never handled.
+  network = async () => new FakeResponse('api-response');
   const api = fireFetch('https://example.test/api/save');
   out.handled.api = api.handled;
 
-  const records = fireFetch('https://example.test/records', 'GET', 'navigate');
-  out.handled.records = records.handled;
+  // 4. A cross-origin navigation is not handled.
+  const crossNavigation = fireFetch('https://cdn.example.net/mark', 'GET', 'navigate');
+  out.handled.crossOrigin = crossNavigation.handled;
 
-  const crossOrigin = fireFetch('https://cdn.example.net/static/css/app.css');
-  out.handled.crossOrigin = crossOrigin.handled;
-
+  // 5. A POST is not handled.
   const postStatic = fireFetch('https://example.test/static/css/app.css', 'POST');
   out.handled.postStatic = postStatic.handled;
 
+  // 6. A public static asset is network-first and cached.
   const staticAsset = fireFetch('https://example.test/static/css/app.css');
   out.handled.staticAsset = staticAsset.handled;
   if (staticAsset.responsePromise) await staticAsset.responsePromise;
 
-  // Everything above is the "normal request" scenario; remember its writes before the
-  // network-first scenarios add more.
   out.firstScenarioPuts = out.puts.slice();
 
   // --- Static files are network-first: the cache is only the offline fallback. ---

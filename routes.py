@@ -104,6 +104,18 @@ def handle_locked(_e):
     return redirect(request.referrer or url_for("dashboard"))
 
 
+@app.route("/offline")
+def offline():
+    """Public shell shown when a page navigation fails while offline.
+
+    It carries no user or student data: the template is standalone, has no roster and no
+    session values, so it is safe to cache and safe to show to anyone.
+    """
+    if not OFFLINE_ENABLED:
+        return "Not found", 404
+    return render_template("offline.html")
+
+
 @app.route("/sw.js")
 def service_worker():
     """Serve the service worker from the site root so it can control the whole site.
