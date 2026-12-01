@@ -39,9 +39,10 @@ _MARK_JS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__
                         "static", "js", "mark.js")
 
 
-def _run_mark_page_harness(students, date_iso, draft=None, action=""):
+def _run_mark_page_harness(students, date_iso, draft=None, action="", **extra):
     options = {"students": students, "subject": "MMW", "section": "BSCS-1A",
                "date": date_iso, "draft": draft, "action": action}
+    options.update(extra)
     result = subprocess.run([_NODE, _MARK_HARNESS, _MARK_JS, json.dumps(options)],
                             check=True, capture_output=True, text=True)
     return json.loads(result.stdout)
@@ -86,6 +87,71 @@ def test_browser_mark_page_starts_unmarked_preserves_saved_marks_and_restores_dr
     restored = _run_mark_page_harness(roster, empty_date, draft=draft)
     assert restored["codes"] == ["l"] + [""] * (len(roster) - 1)
     assert restored["statuses"] == ["Late"] + ["Unmarked"] * (len(roster) - 1)
+
+
+@pytest.mark.skipif(_NODE is None, reason="node is not installed")
+def test_device_mark_import_keeps_oldest_version_in_draft_and_shows_review_message():
+    students = [{"row": 2, "name": "Student A", "code": ""},
+                {"row": 3, "name": "Student B", "code": ""}]
+    result = _run_mark_page_harness(students, "2041-06-01", action="loadDevice", initialVersion=9,
+        deviceMarks=[
+            {"key": "a", "accountId": "teacher-1", "subject": "MMW", "section": "BSCS-1A",
+             "date": "2041-06-01", "name": "Student A", "code": "p", "base_version": 4},
+            {"key": "b", "accountId": "teacher-1", "subject": "MMW", "section": "BSCS-1A",
+             "date": "2041-06-01", "name": "Student B", "code": "x", "base_version": 2},
+        ])
+    assert result["codes"] == ["p", "x"]
+    assert result["draft"]["base_version"] == 2
+    assert result["draft"]["offline_import_records"]
+    assert result["deviceStatus"] == "Loaded 2 marks from this device. Not saved to school records yet. Review, then press Save."
+
+
+@pytest.mark.skipif(_NODE is None, reason="node is not installed")
+def test_unversioned_device_marks_load_confirm_then_conflict_without_using_page_version():
+    result = _run_mark_page_harness(
+        [{"row": 2, "name": "Student A", "code": ""}], "2041-06-02", action="loadAndSave",
+        initialVersion=6, confirmLegacy=True,
+        saveResponse={"status": 409, "body": {"conflict": True, "version": 6, "topic": "",
+            "marks": [{"name": "Student A", "code": "x"}] }},
+        deviceMarks=[{"key": "a", "accountId": "teacher-1", "subject": "MMW", "section": "BSCS-1A",
+            "date": "2041-06-02", "name": "Student A", "code": "p"}])
+    assert result["sentPayload"]["base_version"] == 0
+    assert result["legacyWarningEverOpened"] is True
+    assert result["legacyWarningOpened"] is False
+    assert result["conflictOpened"] is True
+    assert len(result["deviceMarks"]) == 1
+    assert result["draft"]["offline_version_unknown"] is True
+
+
+@pytest.mark.skipif(_NODE is None, reason="node is not installed")
+def test_successful_device_import_removes_only_server_confirmed_marks():
+    result = _run_mark_page_harness(
+        [{"row": 2, "name": "Student A", "code": ""}, {"row": 3, "name": "Student B", "code": ""}],
+        "2041-06-03", action="loadAndSave",
+        saveResponse={"status": 200, "body": {"ok": True, "version": 5, "skipped": ["Student A"]}},
+        deviceMarks=[
+            {"key": "a", "accountId": "teacher-1", "subject": "MMW", "section": "BSCS-1A", "date": "2041-06-03", "name": "Student A", "code": "p", "base_version": 3},
+            {"key": "b", "accountId": "teacher-1", "subject": "MMW", "section": "BSCS-1A", "date": "2041-06-03", "name": "Student B", "code": "x", "base_version": 3},
+            {"key": "z", "accountId": "teacher-1", "subject": "MMW", "section": "BSCS-1A", "date": "2041-06-03", "name": "No Longer Here", "code": "l", "base_version": 3},
+        ])
+    assert [mark["key"] for mark in result["deviceMarks"]] == ["a", "z"]
+    assert any("Student A" in line and "stay on this device" in line for line in result["deviceSkipped"])
+    assert any("No Longer Here" in line for line in result["deviceSkipped"])
+
+
+@pytest.mark.skipif(_NODE is None, reason="node is not installed")
+@pytest.mark.parametrize("response,network_error", [
+    ({"status": 409, "body": {"conflict": True, "version": 1, "marks": []}}, False),
+    ({"status": 500, "body": {"error": "no"}}, False),
+    (None, True),
+])
+def test_device_marks_remain_after_conflict_failure_or_lost_response(response, network_error):
+    result = _run_mark_page_harness(
+        [{"row": 2, "name": "Student A", "code": ""}], "2041-06-04", action="loadAndSave",
+        saveResponse=response, networkError=network_error,
+        deviceMarks=[{"key": "a", "accountId": "teacher-1", "subject": "MMW", "section": "BSCS-1A",
+            "date": "2041-06-04", "name": "Student A", "code": "p", "base_version": 0}])
+    assert [mark["key"] for mark in result["deviceMarks"]] == ["a"]
 
 
 @pytest.mark.skipif(_NODE is None, reason="node is not installed")

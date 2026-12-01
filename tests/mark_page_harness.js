@@ -4,6 +4,7 @@ const vm = require('vm');
 
 const options = JSON.parse(process.argv[3]);
 const store = new Map();
+const deviceMarks = (options.deviceMarks || []).map(mark => ({ ...mark }));
 const STORAGE_KEY = 'attendance_draft_' + options.subject + '_' + options.section + '_' + options.date;
 if (options.draft) store.set(STORAGE_KEY, JSON.stringify(options.draft));
 let nextTimer = 1;
@@ -50,6 +51,8 @@ class Element {
     (this.listeners.click || []).forEach(handler => handler(event));
     if (typeof this.onclick === 'function') this.onclick(event);
   }
+  showModal() { this.open = true; if (this.id === 'legacyDraftWarning') options.legacyWarningEverOpened = true; }
+  close() { this.open = false; }
   getContext() {
     return { clearRect() {}, save() {}, translate() {}, rotate() {}, fillRect() {}, restore() {} };
   }
@@ -78,12 +81,35 @@ const document = {
     return [];
   },
 };
+element('loadDeviceMarks').dataset.accountId = options.accountId || 'teacher-1';
+const fakeDb = {
+  objectStoreNames: { contains: name => name === 'marks' },
+  close() {},
+  transaction(name, mode) {
+    const tx = { objectStore() {
+      return {
+        getAll() {
+          const req = {};
+          setTimeout(() => { req.result = deviceMarks.slice(); if (req.onsuccess) req.onsuccess(); if (tx.oncomplete) tx.oncomplete(); }, 0);
+          return req;
+        },
+        delete(key) {
+          const i = deviceMarks.findIndex(mark => mark.key === key);
+          if (i >= 0) deviceMarks.splice(i, 1);
+          if (mode === 'readwrite') setTimeout(() => { if (tx.oncomplete) tx.oncomplete(); }, 0);
+        },
+      };
+    } };
+    return tx;
+  },
+};
 const window = {
   addEventListener() {},
   dispatchEvent() {},
   matchMedia: () => ({ matches: true }),
   eclaroCsrfHeaders: headers => headers,
   scrollY: 0,
+  indexedDB: { open() { const req = {}; setTimeout(() => { req.result = fakeDb; if (req.onsuccess) req.onsuccess(); }, 0); return req; } },
 };
 const context = {
   document, window,
@@ -97,8 +123,13 @@ const context = {
   requestAnimationFrame: fn => fn(),
   setTimeout: () => nextTimer++,
   clearTimeout() {},
-  confirm: () => true,
-  fetch: async () => ({ status: 200, json: async () => ({ ok: true, version: 1 }) }),
+  confirm: message => { (options.confirmations ||= []).push(message); return options.confirmResult !== false; },
+  fetch: async (url, init) => {
+    options.sentPayload = JSON.parse(init.body);
+    if (options.networkError) throw new Error('network lost');
+    const response = options.saveResponse || { status: 200, body: { ok: true, version: 1, skipped: [] } };
+    return { status: response.status, json: async () => response.body };
+  },
   location: { reload() {} },
   console,
   Date, Math, Map, Set, Array, Object, Number, String, JSON, Promise,
@@ -110,7 +141,7 @@ const bootstrap = [
   'const section = ' + JSON.stringify(options.section) + ';',
   'const dateIso = ' + JSON.stringify(options.date) + ';',
   'let wasRecorded = ' + JSON.stringify(!!options.recorded) + ';',
-  'const initialVersion = 0;',
+  'const initialVersion = ' + JSON.stringify(options.initialVersion || 0) + ';',
   'const baseUrl = "/mark";',
   'const saveUrl = "/api/save";',
 ].join('\n');
@@ -137,8 +168,29 @@ const writeResult = () => process.stdout.write(JSON.stringify({
   afterAllPresent: options.afterAllPresent || null,
   undoWasVisible: options.undoWasVisible || false,
   undoHidden: element('undoAllPresent').hidden,
+  draft: store.has(STORAGE_KEY) ? JSON.parse(store.get(STORAGE_KEY)) : null,
+  deviceMarks,
+  sentPayload: options.sentPayload || null,
+  confirmations: options.confirmations || [],
+  legacyWarningOpened: element('legacyDraftWarning').open || false,
+  legacyWarningEverOpened: !!options.legacyWarningEverOpened,
+  conflictOpened: element('attendanceConflict').open || false,
+  deviceStatus: element('deviceMarksStatus').textContent,
+  deviceSkipped: element('deviceMarksSkipped').children.map(item => item.textContent),
 }));
-if (options.action === 'undoAfterSave') {
+if (options.action === 'loadDevice') {
+  element('loadDeviceMarks').click();
+  setTimeout(writeResult, 50);
+} else if (options.action === 'loadAndSave') {
+  element('loadDeviceMarks').click();
+  setTimeout(() => {
+    context.window.__attendance.saveAttendance(true);
+    setTimeout(() => {
+      if (options.confirmLegacy) element('confirmLegacySave').click();
+      setTimeout(writeResult, 50);
+    }, 10);
+  }, 50);
+} else if (options.action === 'undoAfterSave') {
   element('allP').click();
   context.window.__attendance.saveAttendance(true).then(writeResult);
 } else {

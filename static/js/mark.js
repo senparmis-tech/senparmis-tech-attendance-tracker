@@ -27,6 +27,8 @@ let legacyDraft = false;
 let legacySaveConfirmed = false;
 let conflictPayload = null;
 let allPresentUndoCodes = null;
+let offlineImportedRecords = [];
+let offlineImportedVersionUnknown = false;
 let rollCallStartTime = Date.now();
 let studentStartTime = Date.now();
 let gestureStartX = 0;
@@ -143,6 +145,10 @@ function saveDraft() {
   if (Number.isInteger(attendanceVersion) && (!legacyDraft || legacySaveConfirmed)) {
     state.base_version = attendanceVersion;
   }
+  if (offlineImportedRecords.length) {
+    state.offline_import_records = offlineImportedRecords;
+    state.offline_version_unknown = offlineImportedVersionUnknown;
+  }
   localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
   lastSavedState = state;
   window.dispatchEvent(new Event('attendance-offline-marks-changed'));
@@ -164,11 +170,127 @@ function loadDraft() {
       } else {
         legacyDraft = true;
       }
+      if (Array.isArray(state.offline_import_records)) {
+        offlineImportedRecords = state.offline_import_records;
+        offlineImportedVersionUnknown = !!state.offline_version_unknown;
+      }
       toast(`Restored ${restored} saved mark${restored > 1 ? 's' : ''} from this device.`, 'ok');
       return true;
     }
     return false;
   } catch (e) { return false; }
+}
+
+function openOfflineMarksDb() {
+  return new Promise((resolve, reject) => {
+    if (!window.indexedDB) { reject(new Error('Device marks are not available in this browser.')); return; }
+    const request = window.indexedDB.open('AttendanceOffline', 2);
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error || new Error('Could not open device marks.'));
+  });
+}
+
+function readOfflineMarks() {
+  return openOfflineMarksDb().then(db => new Promise((resolve, reject) => {
+    if (!db.objectStoreNames.contains('marks')) { db.close(); resolve([]); return; }
+    const tx = db.transaction('marks', 'readonly');
+    const request = tx.objectStore('marks').getAll();
+    request.onsuccess = () => resolve(request.result || []);
+    request.onerror = () => reject(request.error || new Error('Could not read device marks.'));
+    tx.oncomplete = () => db.close();
+    tx.onerror = () => { db.close(); reject(tx.error); };
+  }));
+}
+
+function deleteOfflineMarkKeys(keys) {
+  if (!keys.length) return Promise.resolve();
+  return openOfflineMarksDb().then(db => new Promise((resolve, reject) => {
+    const tx = db.transaction('marks', 'readwrite');
+    const store = tx.objectStore('marks');
+    keys.forEach(key => store.delete(key));
+    tx.oncomplete = () => { db.close(); resolve(); };
+    tx.onerror = () => { db.close(); reject(tx.error || new Error('Could not remove saved device marks.')); };
+    tx.onabort = () => { db.close(); reject(tx.error || new Error('Could not remove saved device marks.')); };
+  }));
+}
+
+function normalizeMarkName(name) { return String(name || '').trim().replace(/\s+/g, ' ').toLocaleLowerCase(); }
+
+async function loadMarksFromDevice() {
+  const status = document.getElementById('deviceMarksStatus');
+  const skippedList = document.getElementById('deviceMarksSkipped');
+  const setStatus = value => { if (status) status.textContent = value; };
+  try {
+    const all = await readOfflineMarks();
+    const records = all.filter(mark => String(mark.accountId) === String(document.getElementById('loadDeviceMarks').dataset.accountId) &&
+      mark.subject === subject && mark.section === section && mark.date === dateIso);
+    if (!records.length) { setStatus('No marks for this date are saved on this device.'); return false; }
+    if (students.some(student => !!student.code) && !confirm('This date already has marks. Load marks from this device and replace them?')) return false;
+
+    const roster = new Map();
+    students.forEach(student => {
+      const key = normalizeMarkName(student.name);
+      if (!roster.has(key)) roster.set(key, []);
+      roster.get(key).push(student);
+    });
+    students.forEach(student => { student.code = ''; });
+    const imported = [];
+    const namesToList = [];
+    let loaded = 0;
+    records.forEach(mark => {
+      const matches = roster.get(normalizeMarkName(mark.name)) || [];
+      const matched = matches.length === 1;
+      if (matched) { matches[0].code = mark.code || ''; loaded++; }
+      else namesToList.push(mark.name + (matches.length ? ' (name matches more than one student)' : ' (no longer in this section)'));
+      imported.push({ key: mark.key, name: mark.name, matched });
+    });
+    const versions = records.map(mark => mark.base_version).filter(version => Number.isInteger(version) && version >= 0);
+    offlineImportedVersionUnknown = versions.length !== records.length;
+    attendanceVersion = offlineImportedVersionUnknown ? 0 : Math.min(...versions);
+    legacyDraft = offlineImportedVersionUnknown;
+    legacySaveConfirmed = false;
+    offlineImportedRecords = imported;
+    dirty = true;
+    saveDraft();
+    paint();
+    setStatus(`Loaded ${loaded} marks from this device. Not saved to school records yet. Review, then press Save.`);
+    if (skippedList) {
+      skippedList.replaceChildren();
+      if (namesToList.length) {
+        const item = document.createElement('li');
+        item.textContent = 'These names were not loaded and will stay on this device: ' + namesToList.join(', ');
+        skippedList.appendChild(item);
+      }
+    }
+    return true;
+  } catch (err) {
+    setStatus(err.message || 'Could not load marks from this device.');
+    return false;
+  }
+}
+
+async function removeConfirmedDeviceMarks(data) {
+  if (!offlineImportedRecords.length) return;
+  const skipped = new Set((Array.isArray(data.skipped) ? data.skipped : []).map(normalizeMarkName));
+  const removable = offlineImportedRecords.filter(record => record.matched && !skipped.has(normalizeMarkName(record.name)));
+  const retained = offlineImportedRecords.filter(record => !record.matched || skipped.has(normalizeMarkName(record.name)));
+  try {
+    await deleteOfflineMarkKeys(removable.map(record => record.key));
+    window.dispatchEvent(new Event('attendance-offline-marks-changed'));
+    offlineImportedRecords = [];
+    offlineImportedVersionUnknown = false;
+    const list = document.getElementById('deviceMarksSkipped');
+    if (list) {
+      list.replaceChildren();
+      if (retained.length) {
+        const item = document.createElement('li');
+        item.textContent = 'These marks were not saved and stay on this device: ' + retained.map(record => record.name).join(', ');
+        list.appendChild(item);
+      }
+    }
+  } catch (err) {
+    toast('Attendance was saved, but some marks remain on this device.', 'warn');
+  }
 }
 
 function clearDraft() {
@@ -604,7 +726,7 @@ async function saveAttendance(silent = false) {
     showLegacyDraftWarning(() => {
       legacySaveConfirmed = true;
       legacyDraft = false;
-      attendanceVersion = initialVersion;
+      attendanceVersion = offlineImportedVersionUnknown ? 0 : initialVersion;
       saveDraft();
       saveAttendance(silent);
     });
@@ -639,6 +761,7 @@ async function saveAttendance(silent = false) {
     }
     if (data.ok) {
       attendanceVersion = data.version;
+      await removeConfirmedDeviceMarks(data);
       dirty = false;
       wasRecorded = true;
       clearAllPresentUndo();
@@ -673,6 +796,8 @@ async function saveAttendance(silent = false) {
   }
 }
 els.saveBtn.addEventListener('click', () => saveAttendance());
+const loadDeviceMarksButton = document.getElementById('loadDeviceMarks');
+if (loadDeviceMarksButton) loadDeviceMarksButton.addEventListener('click', loadMarksFromDevice);
 
 function showLegacyDraftWarning(onContinue) {
   const dialog = document.getElementById('legacyDraftWarning');
@@ -734,6 +859,8 @@ function showAttendanceConflict(payload, serverState) {
     dialog.close();
     applyServerAttendance(serverState);
     clearDraft();
+    offlineImportedRecords = [];
+    offlineImportedVersionUnknown = false;
     conflictPayload = null;
     dirty = false;
     paint();
@@ -778,6 +905,7 @@ async function sendAttendance(payload) {
     }
     if (!data.ok) throw new Error(data.error || 'Save failed');
     attendanceVersion = data.version;
+    await removeConfirmedDeviceMarks(data);
     dirty = false;
     wasRecorded = true;
     clearAllPresentUndo();
@@ -858,4 +986,4 @@ listContainer.addEventListener('touchend', () => {
 paint();
 
 // --- Export for debugging ---
-window.__attendance = { students, paint, saveAttendance, toast, haptic };
+window.__attendance = { students, paint, saveAttendance, toast, haptic, loadMarksFromDevice };

@@ -109,6 +109,13 @@
   <span id="offlineSyncStatus" class="muted" role="status" aria-live="polite" style="font-size:14px">Checking marks saved on this device…</span>
 </div>
 {% endif %}
+{% if date_iso and subject and role == 'teacher' %}
+<div class="card" id="deviceMarksImport" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:12px 14px;margin:0 0 14px">
+  <button type="button" class="btn small primary" id="loadDeviceMarks" data-account-id="{{ teacher_id or '' }}">Load marks from this device</button>
+  <span id="deviceMarksStatus" class="muted" role="status" aria-live="polite"></span>
+  <ul id="deviceMarksSkipped" style="flex-basis:100%;margin:0;padding-left:22px" aria-live="polite"></ul>
+</div>
+{% endif %}
 <ul id="offlineSyncDates" class="offline-date-status-list" aria-label="Saved marks by date"></ul>
 
 {% if not date_iso %}
