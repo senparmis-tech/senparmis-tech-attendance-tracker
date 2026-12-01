@@ -57,7 +57,16 @@
   outline-offset: 2px;
 }
 @media (max-width: 480px) {
-  .offline-status-line { display: block; }
+  .offline-status-line {
+    position: static;
+    top: auto;
+    z-index: auto;
+    display: block;
+    margin-bottom: 10px;
+    padding: 7px 9px;
+    font-size: 13px;
+    line-height: 1.35;
+  }
   .offline-status-line [aria-hidden="true"] { display: none; }
   .offline-status-line span { display: block; }
   .offline-prepare-actions { display: grid; grid-template-columns: 1fr; }

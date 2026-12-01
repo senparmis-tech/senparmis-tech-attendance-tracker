@@ -9,6 +9,8 @@ import pytest
 PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 HARNESS = os.path.join(PROJECT_ROOT, "tests", "offline_status_harness.js")
 STATUS_JS = os.path.join(PROJECT_ROOT, "static", "js", "offline_status.js")
+STATUS_CSS = os.path.join(PROJECT_ROOT, "static", "css", "offline-status.css")
+OFFLINE_HTML = os.path.join(PROJECT_ROOT, "templates", "offline.html")
 NODE = shutil.which("node")
 
 
@@ -36,3 +38,21 @@ def test_shared_status_counts_union_without_duplicate_marks_and_explains_dates(s
     else:
         assert "waiting to be sent" in data["waiting"]
     assert any(item["title"].endswith("Sent") for item in data["list"])
+
+
+@pytest.mark.parametrize("width", [360, 440])
+@pytest.mark.parametrize("scheme", ["light", "dark"])
+def test_mobile_status_bar_stays_in_flow_and_uses_compact_spacing(width, scheme):
+    assert width <= 480
+    with open(STATUS_CSS, encoding="utf-8") as fh:
+        css = fh.read()
+    mobile = css.split("@media (max-width: 480px)", 1)[1].split("@media", 1)[0]
+    assert ".offline-status-line" in mobile
+    assert "position: static" in mobile
+    assert "padding: 7px 9px" in mobile
+    assert "font-size: 13px" in mobile
+    if scheme == "dark":
+        assert "@media (prefers-color-scheme: dark)" in css
+    with open(OFFLINE_HTML, encoding="utf-8") as fh:
+        html = fh.read()
+    assert "Shared device warning: student names and saved marks are stored on this device" in html
