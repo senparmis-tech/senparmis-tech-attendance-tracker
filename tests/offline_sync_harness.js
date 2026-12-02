@@ -22,9 +22,17 @@ const root = { getAttribute(key) { return ({
 })[key] || ''; } };
 const button = { disabled: false, addEventListener(type, fn) { handlers.click = fn; } };
 const status = { textContent: '' };
+const diff = { children: [], replaceChildren() { this.children = []; }, appendChild(item) { this.children.push(item); } };
+const conflictDate = { textContent: '' };
+const dialog = { open: false, showModal() { this.open = true; }, close() { this.open = false; } };
+const cancelConflict = { onclick: null, focus() { this.focused = true; }, click() { if (this.onclick) this.onclick(); } };
+const overwriteConflict = { onclick: null, click() { if (this.onclick) this.onclick(); } };
 const document = { getElementById(id) {
-  return ({ offlineSync: root, offlineSyncBtn: button, offlineSyncStatus: status })[id] || null;
-} };
+  return ({ offlineSync: root, offlineSyncBtn: button, offlineSyncStatus: status,
+    offlineSyncConflictDialog: dialog, offlineSyncConflictDate: conflictDate,
+    offlineSyncConflictDiff: diff, offlineSyncConflictCancel: cancelConflict,
+    offlineSyncConflictOverwrite: overwriteConflict })[id] || null;
+}, createElement() { return { textContent: '' }; } };
 function request(result) { return { result, error: null, onsuccess: null, onerror: null }; }
 const db = {
   objectStoreNames: { contains(name) { return stores.has(name); } },
@@ -62,16 +70,21 @@ const window = {
   eclaroCsrfHeaders(headers) { return Object.assign({}, headers, { 'X-CSRF-Token': 'live-test-token' }); },
 };
 let requestOptions;
+let requestCount = 0;
 const sandbox = {
   window, document, indexedDB, navigator: { onLine: true },
   fetch: async (_url, options) => {
     requestOptions = options;
+    requestCount++;
     if (mode === 'network') throw new Error('offline');
     if (mode === 'auth401' || mode === 'auth403') return {
       ok: false, status: mode === 'auth401' ? 401 : 403,
       json: async () => ({ ok: false, error: 'Sign in again.' }),
     };
-    if (mode === 'conflict') return { ok: false, status: 409, json: async () => ({ ok: false, version: 5 }) };
+    if (mode === 'conflict' && requestCount === 1) return { ok: false, status: 409, json: async () => ({
+      conflict: true, version: 5, topic: 'New topic',
+      marks: [{ row: 11, name: 'Student One', code: 'x' }, { row: 12, name: 'Added Student', code: 'p' }],
+    }) };
     if (mode === 'skipped') return { ok: true, status: 200,
       json: async () => ({ ok: true, version: 5, skipped: ['Removed Student'] }) };
     return { ok: true, status: 200, json: async () => ({ ok: true, version: 5, skipped: [] }) };
@@ -81,13 +94,32 @@ const sandbox = {
 vm.createContext(sandbox);
 vm.runInContext(fs.readFileSync(process.argv[2], 'utf8'), sandbox);
 const pause = (ms = 10) => new Promise(resolve => setTimeout(resolve, ms));
+const waitFor = async predicate => {
+  for (let i = 0; i < 100; i++) { if (predicate()) return; await pause(10); }
+  throw new Error('Timed out waiting for UI state');
+};
 (async () => {
   await pause();
   await handlers.click();
+  let cancelKeptMarks = false;
+  let cancelState = null;
+  let reopened = false;
+  if (mode === 'conflict') {
+    await waitFor(() => dialog.open);
+    cancelConflict.click();
+    cancelKeptMarks = stores.get('marks').has('mark-1');
+    cancelState = structuredClone(stores.get('marks').get('mark-1'));
+    await pause(20);
+    await handlers.click();
+    await waitFor(() => dialog.open);
+    reopened = dialog.open;
+    overwriteConflict.click();
+    await pause(30);
+  }
   await new Promise((resolve, reject) => {
     let remaining = 100;
     const check = () => {
-      const finished = mode === 'success'
+      const finished = mode === 'success' || mode === 'conflict'
         ? !stores.get('marks').size && stores.get('prepared').get('prepared').versions['2032-03-04'] === 5
         : mode === 'skipped'
           ? stores.get('marks').get('mark-1')?.syncState === 'needs_review'
@@ -99,7 +131,7 @@ const pause = (ms = 10) => new Promise(resolve => setTimeout(resolve, ms));
                 ? stores.get('marks').get('mark-1')?.syncState === 'needs_sign_in'
               : false;
       if (finished) { resolve(); return; }
-      if (!remaining--) { reject(new Error('Timed out waiting for sync result')); return; }
+      if (!remaining--) { reject(new Error('Timed out waiting for sync result: requests=' + requestCount + ', dialog=' + dialog.open + ', status=' + status.textContent + ', marks=' + stores.get('marks').size)); return; }
       setTimeout(check, 10);
     };
     check();
@@ -114,5 +146,13 @@ const pause = (ms = 10) => new Promise(resolve => setTimeout(resolve, ms));
     requestOptions,
     csrfStored: JSON.stringify(originalMark).toLowerCase().includes('csrf') ||
       JSON.stringify(originalMark).includes('live-test-token'),
+    conflictDialogOpen: dialog.open,
+    conflictDate: conflictDate.textContent,
+    conflictDifferences: diff.children.map(item => item.textContent),
+    cancelKeptMarks,
+    cancelState,
+    reopened,
+    requestCount,
+    finalBaseVersion: requestOptions ? JSON.parse(requestOptions.body).base_version : null,
   }));
 })().catch(err => { process.stderr.write(String(err.stack || err)); process.exitCode = 1; });

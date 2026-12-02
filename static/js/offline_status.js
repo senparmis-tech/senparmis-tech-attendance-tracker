@@ -106,7 +106,7 @@
       if (summaryText) {
         var prepStatus = document.getElementById('offlinePrepareStatus');
         var prepared = prepStatus && prepStatus.textContent.indexOf('This section is ready for no signal') === 0;
-        summaryText.textContent = count > 0 ? count + ' marks on this device, not sent' :
+        summaryText.textContent = count > 0 ? count + (count === 1 ? ' mark' : ' marks') + ' on this device, not sent' :
           (prepared ? 'Ready for no signal' : 'Not set up for no signal');
       }
       if (attention) {

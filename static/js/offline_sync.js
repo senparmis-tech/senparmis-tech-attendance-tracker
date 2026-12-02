@@ -11,6 +11,11 @@
 
   var button = document.getElementById('offlineSyncBtn');
   var status = document.getElementById('offlineSyncStatus');
+  var conflictDialog = document.getElementById('offlineSyncConflictDialog');
+  var conflictDate = document.getElementById('offlineSyncConflictDate');
+  var conflictDiff = document.getElementById('offlineSyncConflictDiff');
+  var cancelConflict = document.getElementById('offlineSyncConflictCancel');
+  var overwriteConflict = document.getElementById('offlineSyncConflictOverwrite');
   var accountId = root.getAttribute('data-account-id') || '';
   var subject = root.getAttribute('data-subject') || '';
   var section = root.getAttribute('data-section') || '';
@@ -69,7 +74,7 @@
         else setStatus('Choose Send saved marks to send the oldest date that is ready.');
       }
       button.disabled = syncing || !navigator.onLine || !queue.some(function (mark) {
-        return mark.syncState !== 'needs_review' && mark.syncState !== 'conflict';
+        return mark.syncState !== 'needs_review';
       });
       return queue;
     }).catch(function (err) {
@@ -131,9 +136,70 @@
     }).then(function () { setStatus(message); });
   }
 
+  function showConflict(day, records, conflict) {
+    conflictDate.textContent = 'Date: ' + day;
+    conflictDiff.replaceChildren();
+    function readable(code) {
+      return ({ p: 'Present', x: 'Absent', l: 'Late', e: 'Excused', r: 'Recited' })[code] || 'Unmarked';
+    }
+    var latest = new Map((conflict.marks || []).map(function (mark) {
+      return [String(mark.name || '').toLocaleLowerCase(), mark.code || ''];
+    }));
+    var names = new Set();
+    records.forEach(function (mark) {
+      var key = String(mark.name || '').toLocaleLowerCase();
+      names.add(key);
+      var current = latest.get(key);
+      if (current === (mark.code || '')) return;
+      var item = document.createElement('li');
+      item.textContent = current === undefined
+        ? mark.name + ': this mark is not in the school records.'
+        : mark.name + ': device says ' + readable(mark.code) + '; school records say ' + readable(current) + '.';
+      conflictDiff.appendChild(item);
+    });
+    (conflict.marks || []).forEach(function (mark) {
+      if (names.has(String(mark.name || '').toLocaleLowerCase())) return;
+      var item = document.createElement('li');
+      item.textContent = mark.name + ': added to school records after these marks were started (' + readable(mark.code) + ').';
+      conflictDiff.appendChild(item);
+    });
+    if (conflict.topic) {
+      var topicItem = document.createElement('li');
+      topicItem.textContent = 'Topic: school records say "' + conflict.topic + '"; the device marks have no topic.';
+      conflictDiff.appendChild(topicItem);
+    }
+    if (!conflictDiff.children.length) {
+      var same = document.createElement('li');
+      same.textContent = 'The marks match. The earlier save may have reached school records before the connection was lost.';
+      conflictDiff.appendChild(same);
+    }
+    conflictDialog.showModal();
+    cancelConflict.focus();
+    cancelConflict.onclick = function () { conflictDialog.close(); };
+    overwriteConflict.onclick = function () {
+      conflictDialog.close();
+      syncOneDate(records, conflict.version);
+    };
+  }
+
+  function saveConflict(records, data) {
+    var conflict = { version: data.version, topic: data.topic || '', marks: data.marks || [] };
+    return mutateStores([MARKS_STORE], function (tx) {
+      var store = tx.objectStore(MARKS_STORE);
+      records.forEach(function (mark) {
+        mark.syncState = 'conflict';
+        mark.conflictInfo = conflict;
+        store.put(mark);
+      });
+    }).then(function () {
+      setStatus('School records changed for ' + records[0].date + '. Review the differences before choosing Overwrite.');
+      showConflict(records[0].date, records, conflict);
+    });
+  }
+
   function chooseOldestDate(queue) {
     var eligible = queue.filter(function (mark) {
-      return mark.syncState !== 'needs_review' && mark.syncState !== 'conflict';
+      return mark.syncState !== 'needs_review';
     });
     eligible.sort(function (a, b) {
       return a.date.localeCompare(b.date) || Number(a.queuedAt || a.updatedAt) - Number(b.queuedAt || b.updatedAt);
@@ -141,18 +207,23 @@
     return eligible.length ? eligible[0].date : null;
   }
 
-  function syncOneDate() {
+  function syncOneDate(retryRecords, retryVersion) {
     if (syncing) return;
     if (!navigator.onLine) { setStatus('No signal. These marks are still on this device.'); return; }
     syncing = true;
     button.disabled = true;
     readAll(MARKS_STORE).then(function (all) {
       var queue = pendingMarks(all);
-      var day = chooseOldestDate(queue);
+      var day = retryRecords && retryRecords.length ? retryRecords[0].date : chooseOldestDate(queue);
       if (!day) { setStatus(queue.length ? 'These dates cannot be sent yet. Read each date message below for what to do next.' : 'No saved marks are waiting to be sent.'); return; }
-      var records = queue.filter(function (mark) { return mark.date === day && mark.syncState !== 'needs_review'; });
-      var baseVersion = records[0].base_version;
-      if (!Number.isInteger(baseVersion) || records.some(function (mark) { return mark.base_version !== baseVersion; })) {
+      var records = retryRecords || queue.filter(function (mark) { return mark.date === day && mark.syncState !== 'needs_review'; });
+      if (!retryRecords && records[0].syncState === 'conflict' && records[0].conflictInfo) {
+        showConflict(day, records, records[0].conflictInfo);
+        return;
+      }
+      var baseVersion = Number.isInteger(retryVersion) ? retryVersion : records[0].base_version;
+      if (!Number.isInteger(baseVersion) || (!Number.isInteger(retryVersion) &&
+          records.some(function (mark) { return mark.base_version !== baseVersion; }))) {
         return failDate(records, 'needs_review', 'We could not check whether school records changed for this date. These marks are still on this device. Ask an administrator to review this date.');
       }
       var queuedAt = Math.min.apply(null, records.map(function (mark) { return Number(mark.queuedAt || mark.updatedAt); }));
@@ -184,7 +255,7 @@
             return failDate(records, 'needs_sign_in', 'Your sign-in ended before these marks were sent. They are still on this device. Sign in again, then choose Send saved marks.');
           }
           if (response.status === 409) {
-            return failDate(records, 'conflict', 'School records for this date changed after these marks were made. An earlier save from this device may already have arrived. Keep these marks on this device and ask an administrator to compare this date before deciding what to save.');
+            return saveConflict(records, data);
           }
           if (!response.ok || !data.ok) {
             return failDate(records, 'rejected', 'School records did not accept these marks. They are still on this device. Open this date in Mark and check the message before trying again.');

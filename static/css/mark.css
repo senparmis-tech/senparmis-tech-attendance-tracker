@@ -46,6 +46,14 @@
 .device-marks-import #deviceMarksSkipped:not(:empty) { flex-basis: 100%; }
 .offline-date-status-list { flex-basis: auto; }
 .offline-date-status-list:empty { display: none; }
+.offline-sync-conflict-card { width: min(560px, calc(100vw - 32px)); max-height: min(80vh, 720px); overflow: auto; margin: 0; padding: 20px; }
+.offline-sync-conflict-card h2 { margin: 0 0 8px; }
+.offline-sync-conflict-date { margin: 8px 0; font-weight: 700; }
+#offlineSyncConflictDiff { max-height: 40vh; overflow: auto; padding-left: 22px; }
+.offline-sync-conflict-actions { display: flex; justify-content: flex-end; gap: 10px; flex-wrap: wrap; margin-top: 18px; }
+.offline-sync-conflict-actions .btn { min-height: 44px; }
+#offlineSyncConflictDialog::backdrop { background: rgb(8 17 31 / 62%); }
+#offlineSyncConflictCancel:focus-visible, #offlineSyncConflictOverwrite:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 .date-header-row {
   display: flex;
   align-items: center;

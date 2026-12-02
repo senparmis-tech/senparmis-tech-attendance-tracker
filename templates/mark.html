@@ -125,6 +125,21 @@
 </details>
 {% endif %}
 
+{% if subject and role == 'teacher' and offline_queue %}
+<dialog id="offlineSyncConflictDialog" aria-labelledby="offlineSyncConflictTitle" aria-describedby="offlineSyncConflictSummary">
+  <div class="card offline-sync-conflict-card">
+    <h2 id="offlineSyncConflictTitle">School records changed</h2>
+    <p id="offlineSyncConflictSummary" class="muted">These marks are still on this device. Review what changed before choosing Overwrite.</p>
+    <p id="offlineSyncConflictDate" class="offline-sync-conflict-date"></p>
+    <ul id="offlineSyncConflictDiff"></ul>
+    <div class="offline-sync-conflict-actions">
+      <button type="button" class="btn" id="offlineSyncConflictCancel">Cancel</button>
+      <button type="button" class="btn primary" id="offlineSyncConflictOverwrite">Overwrite</button>
+    </div>
+  </div>
+</dialog>
+{% endif %}
+
 {% if not date_iso %}
 <div class="card" style="text-align:center;padding:32px 16px">
   <div style="color:var(--muted);margin-bottom:10px">
