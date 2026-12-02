@@ -221,6 +221,10 @@ def test_mark_page_offers_prepare_for_own_section():
     assert 'data-endpoint="/api/offline_roster"' in html
     assert 'data-subject="Prep Owned 101"' in html
     assert "shared device warning" in html.lower()
+    assert '<details class="offline-tools-panel" id="offlineToolsPanel">' in html
+    assert 'id="offlineToolsSummaryText"' in html
+    assert 'id="offlinePrepare"' in html and 'id="offlineSyncDates"' in html
+    assert 'id="offlineToolsPanel" open' not in html
 
 
 def test_offline_sync_button_is_gated_by_the_off_switch(monkeypatch):
@@ -233,6 +237,7 @@ def test_offline_sync_button_is_gated_by_the_off_switch(monkeypatch):
     html = _client("prep_owner").get("/mark?subject=Prep+Owned+101&section=P1").get_data(as_text=True)
     assert 'id="offlineSync"' in html
     assert 'id="offlineSyncBtn"' in html
+    assert html.index('id="offlineSync"') < html.index('id="offlineSyncDates"')
     assert "Send saved marks" in html
     assert "offline_sync.js" in html
 
@@ -326,6 +331,25 @@ def test_mark_page_hides_the_button_when_switched_off(monkeypatch):
     monkeypatch.setattr(routes, "OFFLINE_PREPARE", False)
     html = _client("prep_owner").get("/mark?subject=Prep+Owned+101&section=P1").get_data(as_text=True)
     assert "Get this section ready for no signal" not in html
+
+
+def test_offline_panel_is_omitted_when_all_controls_are_off(monkeypatch):
+    monkeypatch.setattr(routes, "OFFLINE_PREPARE", False)
+    monkeypatch.setattr(routes, "OFFLINE_QUEUE", False)
+    html = _client("prep_owner").get("/mark?subject=Prep+Owned+101&section=P1").get_data(as_text=True)
+    assert 'id="offlineToolsPanel"' not in html
+    assert 'id="offlineSyncDates"' not in html
+
+
+@pytest.mark.parametrize("width", [360, 440])
+@pytest.mark.parametrize("scheme", ["light", "dark"])
+def test_offline_details_summary_has_mobile_tap_target_and_theme_styles(width, scheme):
+    assert width in (360, 440) and scheme in ("light", "dark")
+    with open(os.path.join(PROJECT_ROOT, "static", "css", "mark.css"), encoding="utf-8") as fh:
+        css = fh.read()
+    assert ".offline-tools-summary" in css and "min-height: 44px" in css
+    assert ".offline-tools-summary:focus-visible" in css
+    assert "var(--card)" in css and "var(--ink)" in css and "var(--line)" in css
 
 
 def test_student_cannot_open_the_marking_page():

@@ -8,6 +8,9 @@
   if (!line || !connection || !waiting) return;
 
   var list = document.getElementById('offlineSyncDates');
+  var toolsPanel = document.getElementById('offlineToolsPanel');
+  var summaryText = document.getElementById('offlineToolsSummaryText');
+  var attention = document.getElementById('offlineToolsAttention');
   var help = document.getElementById('offlineSendHelp');
   var queueEnabled = line.getAttribute('data-queue-enabled') === 'true';
   var sendAvailable = !!document.getElementById('offlineSyncBtn');
@@ -26,7 +29,7 @@
         if (!saved || !Array.isArray(saved.students) ||
             !Number.isFinite(Number(saved.timestamp)) || Date.now() - Number(saved.timestamp) > 7 * 86400000) continue;
         saved.students.forEach(function (student) {
-          if (student && (student.row != null || student.name)) rows.push({
+          if (student && student.code && (student.row != null || student.name)) rows.push({
             scope: match[1], date: match[2], student: String(student.row == null ? student.name : student.row), syncState: '',
           });
         });
@@ -100,6 +103,16 @@
         dates.get(key).rows.push(row);
       });
       var count = unique.size;
+      if (summaryText) {
+        var prepStatus = document.getElementById('offlinePrepareStatus');
+        var prepared = prepStatus && prepStatus.textContent.indexOf('This section is ready for no signal') === 0;
+        summaryText.textContent = count > 0 ? count + ' marks on this device, not sent' :
+          (prepared ? 'Ready for no signal' : 'Not set up for no signal');
+      }
+      if (attention) {
+        attention.hidden = count === 0;
+        attention.setAttribute('aria-label', count ? 'Attention: marks have not been sent' : '');
+      }
       if (!count) waiting.textContent = 'No marks are waiting on this device.';
       else if (!queueEnabled) waiting.textContent = sentenceCount(count) + ' are on this device and cannot be sent yet.';
       else waiting.textContent = sentenceCount(count) + ' waiting to be sent.';
@@ -137,6 +150,16 @@
   window.addEventListener('offline', refresh);
   window.addEventListener('storage', refresh);
   window.addEventListener('attendance-offline-marks-changed', refresh);
+  var skipped = document.getElementById('deviceMarksSkipped');
+  if (skipped && window.MutationObserver) {
+    new MutationObserver(function () {
+      if (skipped.children.length && toolsPanel) toolsPanel.open = true;
+    }).observe(skipped, { childList: true, subtree: true });
+  }
+  var preparedStatus = document.getElementById('offlinePrepareStatus');
+  if (preparedStatus && window.MutationObserver) {
+    new MutationObserver(refresh).observe(preparedStatus, { childList: true, characterData: true, subtree: true });
+  }
   window.addEventListener('attendance-offline-date-sent', function (event) {
     var detail = event.detail || {};
     recentlySent = recentlySent.filter(function (item) { return item.date !== detail.date; });

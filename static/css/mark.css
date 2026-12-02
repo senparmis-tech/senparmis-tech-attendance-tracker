@@ -13,6 +13,39 @@
   margin-bottom: 14px;
   box-shadow: var(--shadow-xs);
 }
+.offline-tools-panel {
+  margin: 0 0 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--card);
+  color: var(--ink);
+}
+.offline-tools-summary {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 12px;
+  cursor: pointer;
+  list-style: none;
+  font-size: 13px;
+  font-weight: 650;
+}
+.offline-tools-summary::-webkit-details-marker { display: none; }
+.offline-tools-summary::before { content: '›'; font-size: 20px; line-height: 1; transform: rotate(0); }
+.offline-tools-panel[open] .offline-tools-summary::before { transform: rotate(90deg); }
+.offline-tools-summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; border-radius: var(--radius); }
+.offline-tools-summary-label { color: var(--muted); font-weight: 600; }
+.offline-tools-attention { padding: 2px 7px; border: 1px solid var(--line-strong); border-radius: 999px; font-weight: 750; }
+.offline-tools-content { display: grid; gap: 8px; padding: 0 10px 10px; }
+.offline-tools-content > .card { margin: 0; padding: 10px 12px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.offline-tools-content .offline-shared-warning { order: 3; }
+.offline-prepare-actions .offline-shared-warning { margin-top: 2px; }
+.device-marks-import { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.device-marks-import #deviceMarksStatus { flex: 1 1 100%; }
+.device-marks-import #deviceMarksSkipped:not(:empty) { flex-basis: 100%; }
+.offline-date-status-list { flex-basis: auto; }
+.offline-date-status-list:empty { display: none; }
 .date-header-row {
   display: flex;
   align-items: center;
@@ -76,7 +109,7 @@
 
 /* View Mode Segmented Bar */
 .mode-switch-wrap {
-  margin-bottom: 14px;
+  margin-bottom: 8px;
 }
 .mode-segmented {
   display: inline-flex;

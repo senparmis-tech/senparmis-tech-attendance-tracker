@@ -184,7 +184,7 @@
         var drafts = pendingDraftCount();
         var warning = drafts ? '\n\n' + drafts + ' attendance record' +
           (drafts === 1 ? ' is' : 's are') + ' saved on this device. Replacing the section will not send or delete those records.' : '';
-        if (!window.confirm('Replace the section ready on this device (' + label + ') with ' + subject + ' · ' + section + '?' + warning)) {
+        if (!window.confirm('Shared device warning: student names are stored on this device and may be seen by anyone using it. Remove this section before sharing the device.\n\nReplace the section ready on this device (' + label + ') with ' + subject + ' · ' + section + '?' + warning)) {
           return null;
         }
       }

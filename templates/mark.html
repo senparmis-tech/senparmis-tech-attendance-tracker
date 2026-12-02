@@ -80,9 +80,16 @@
   {% endif %}
 </div>
 
-{% if subject and role == 'teacher' and offline_prepare %}
+{% if subject and role == 'teacher' and (offline_prepare or offline_queue or date_iso) %}
+<details class="offline-tools-panel" id="offlineToolsPanel">
+  <summary class="offline-tools-summary">
+    <span class="offline-tools-summary-label">Device attendance</span>
+    <span id="offlineToolsSummaryText">Not set up for no signal</span>
+    <span id="offlineToolsAttention" class="offline-tools-attention" hidden>Attention</span>
+  </summary>
+  <div class="offline-tools-content">
+{% if offline_prepare %}
 <div class="card offline-prepare" id="offlinePrepare"
-     style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:12px 14px;margin:0 0 14px"
      data-account-id="{{ teacher_id or '' }}"
      data-subject="{{ subject }}"
      data-section="{{ section or '' }}"
@@ -91,16 +98,13 @@
   <div class="offline-prepare-actions">
     <button type="button" class="btn small primary" id="offlinePrepareBtn">Get this section ready for no signal</button>
     <button type="button" class="btn small" id="offlinePrepareRemove" style="display:none">Remove saved section</button>
+    <p class="offline-shared-warning">Shared device warning: student names are stored on this device and may be seen by anyone using it. Remove this section before sharing the device.</p>
   </div>
-  <p class="offline-shared-warning">
-    Shared device warning: student names are stored on this device and may be seen by anyone using it. Remove this section before sharing the device.
-  </p>
 </div>
 {% endif %}
 
 {% if subject and role == 'teacher' and offline_queue %}
 <div class="card offline-prepare" id="offlineSync"
-     style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:12px 14px;margin:0 0 14px"
      data-account-id="{{ teacher_id or '' }}"
      data-subject="{{ subject }}"
      data-section="{{ section or '' }}"
@@ -110,13 +114,16 @@
 </div>
 {% endif %}
 {% if date_iso and subject and role == 'teacher' %}
-<div class="card" id="deviceMarksImport" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:12px 14px;margin:0 0 14px">
+<div class="card device-marks-import" id="deviceMarksImport">
   <button type="button" class="btn small primary" id="loadDeviceMarks" data-account-id="{{ teacher_id or '' }}">Load marks from this device</button>
   <span id="deviceMarksStatus" class="muted" role="status" aria-live="polite"></span>
   <ul id="deviceMarksSkipped" style="flex-basis:100%;margin:0;padding-left:22px" aria-live="polite"></ul>
 </div>
 {% endif %}
 <ul id="offlineSyncDates" class="offline-date-status-list" aria-label="Saved marks by date"></ul>
+  </div>
+</details>
+{% endif %}
 
 {% if not date_iso %}
 <div class="card" style="text-align:center;padding:32px 16px">
