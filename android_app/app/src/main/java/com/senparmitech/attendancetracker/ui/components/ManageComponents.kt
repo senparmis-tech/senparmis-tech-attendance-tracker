@@ -12,6 +12,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -22,48 +24,70 @@ import com.senparmitech.attendancetracker.ui.theme.*
 
 @Composable
 fun SmallLabel(text: String, modifier: Modifier = Modifier) {
-    Text(text, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Slate400, modifier = modifier)
+    Text(
+        text = text,
+        fontSize = 11.sp,
+        fontWeight = FontWeight.Bold,
+        color = AppTheme.colors.textMuted,
+        modifier = modifier
+    )
 }
 
 @Composable
 fun Panel(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    val colors = AppTheme.colors
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .background(Navy900, RoundedCornerShape(8.dp))
-            .border(1.dp, Slate800, RoundedCornerShape(8.dp))
+            .background(colors.surface, RoundedCornerShape(PanelRadius))
+            .border(1.dp, colors.border, RoundedCornerShape(PanelRadius))
             .padding(14.dp),
         content = content
     )
 }
 
 @Composable
-fun Tag(text: String, color: androidx.compose.ui.graphics.Color = Blue400) {
+fun Tag(text: String, color: Color? = null) {
+    val colors = AppTheme.colors
+    val fg = color ?: colors.link
     Box(
         modifier = Modifier
-            .background(Navy800, RoundedCornerShape(4.dp))
-            .border(1.dp, Slate700, RoundedCornerShape(4.dp))
-            .padding(horizontal = 7.dp, vertical = 2.dp)
-    ) { Text(text, fontSize = 11.sp, color = color, fontWeight = FontWeight.Bold) }
+            .background(colors.surfaceSubtle, RoundedCornerShape(6.dp))
+            .border(1.dp, colors.borderStrong, RoundedCornerShape(6.dp))
+            .padding(horizontal = 8.dp, vertical = 3.dp)
+    ) {
+        Text(text, fontSize = 11.sp, color = fg, fontWeight = FontWeight.Bold)
+    }
 }
 
-/** A row of tappable choices that scrolls sideways. */
+/** A row of tappable choices with 44dp touch targets that scrolls sideways. */
 @Composable
 fun ChipRow(items: List<String>, selected: String, onSelect: (String) -> Unit) {
+    val colors = AppTheme.colors
     Row(
-        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         items.forEach { item ->
             val on = item.equals(selected, ignoreCase = true)
             Box(
                 modifier = Modifier
-                    .background(if (on) Blue600 else Navy900, RoundedCornerShape(6.dp))
-                    .border(1.dp, if (on) Blue600 else Slate700, RoundedCornerShape(6.dp))
+                    .defaultMinSize(minHeight = 40.dp)
+                    .clip(RoundedCornerShape(ControlRadius))
+                    .background(if (on) colors.primary else colors.surface)
+                    .border(1.dp, if (on) colors.primary else colors.borderStrong, RoundedCornerShape(ControlRadius))
                     .clickable { onSelect(item) }
-                    .padding(horizontal = 12.dp, vertical = 7.dp)
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                contentAlignment = Alignment.Center
             ) {
-                Text(item, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = if (on) Slate50 else Slate300)
+                Text(
+                    text = item,
+                    fontSize = 12.5.sp,
+                    fontWeight = if (on) FontWeight.Bold else FontWeight.SemiBold,
+                    color = if (on) colors.onPrimary else colors.textSecondary
+                )
             }
         }
     }
@@ -78,14 +102,17 @@ fun SubjectSectionPicker(
     onChange: (subject: String, section: String) -> Unit
 ) {
     if (subjects.isEmpty()) return
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         ChipRow(subjects.map { it.name }, subject) { name ->
             val sections = subjects.firstOrNull { it.name == name }?.sections.orEmpty()
             onChange(name, sections.firstOrNull() ?: "")
         }
         val sections = subjects.firstOrNull { it.name == subject }?.sections.orEmpty()
         if (sections.size > 1) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 SmallLabel("SECTION")
                 ChipRow(sections, section) { onChange(subject, it) }
             }
@@ -107,15 +134,17 @@ fun FormDialog(
     onDismiss: () -> Unit,
     onConfirm: (List<String>) -> Unit
 ) {
+    val colors = AppTheme.colors
     val values = remember { mutableStateListOf<String>().also { it.addAll(initial) } }
     AlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },
-        containerColor = Navy900,
-        title = { Text(title, color = Slate50, fontSize = 17.sp) },
+        containerColor = colors.surface,
+        shape = RoundedCornerShape(PanelRadius),
+        title = { Text(title, color = colors.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold) },
         text = {
             Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                 if (note != null) {
-                    Text(note, color = Slate300, fontSize = 12.5.sp)
+                    Text(note, color = colors.textSecondary, fontSize = 12.5.sp)
                     Spacer(Modifier.height(6.dp))
                 }
                 labels.forEachIndexed { i, label ->
@@ -125,18 +154,34 @@ fun FormDialog(
                         label = { Text(label) },
                         singleLine = i !in multiline,
                         minLines = if (i in multiline) 4 else 1,
+                        shape = RoundedCornerShape(ControlRadius),
                         visualTransformation = if (i in password) PasswordVisualTransformation() else VisualTransformation.None,
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 4.dp)
                     )
                 }
                 if (error != null) {
                     Spacer(Modifier.height(6.dp))
-                    Text(error, color = AbsentRed, fontSize = 12.sp)
+                    Text(error, color = colors.absentFg, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
         },
-        confirmButton = { TextButton(enabled = !busy, onClick = { onConfirm(values.toList()) }) { Text(confirm) } },
-        dismissButton = { TextButton(enabled = !busy, onClick = onDismiss) { Text("Cancel") } }
+        confirmButton = {
+            Button(
+                enabled = !busy,
+                onClick = { onConfirm(values.toList()) },
+                colors = ButtonDefaults.buttonColors(containerColor = colors.primary),
+                shape = RoundedCornerShape(ControlRadius)
+            ) {
+                Text(confirm, fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            TextButton(enabled = !busy, onClick = onDismiss) {
+                Text("Cancel", color = colors.textMuted)
+            }
+        }
     )
 }
 
@@ -149,24 +194,46 @@ fun ConfirmDialog(
     onDismiss: () -> Unit,
     onConfirm: () -> Unit
 ) {
+    val colors = AppTheme.colors
     AlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },
-        containerColor = Navy900,
-        title = { Text(title, color = Slate50, fontSize = 17.sp) },
-        text = { Text(text, color = Slate300, fontSize = 13.sp) },
-        confirmButton = { TextButton(enabled = !busy, onClick = onConfirm) { Text(confirm) } },
-        dismissButton = { TextButton(enabled = !busy, onClick = onDismiss) { Text("Cancel") } }
+        containerColor = colors.surface,
+        shape = RoundedCornerShape(PanelRadius),
+        title = { Text(title, color = colors.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold) },
+        text = { Text(text, color = colors.textSecondary, fontSize = 13.sp) },
+        confirmButton = {
+            Button(
+                enabled = !busy,
+                onClick = onConfirm,
+                colors = ButtonDefaults.buttonColors(containerColor = colors.absentFg),
+                shape = RoundedCornerShape(ControlRadius)
+            ) {
+                Text(confirm, color = Color.White, fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            TextButton(enabled = !busy, onClick = onDismiss) {
+                Text("Cancel", color = colors.textMuted)
+            }
+        }
     )
 }
 
 @Composable
-fun CenterMessage(text: String, color: androidx.compose.ui.graphics.Color = Slate400, onRetry: (() -> Unit)? = null) {
+fun CenterMessage(text: String, color: Color? = null, onRetry: (() -> Unit)? = null) {
+    val colors = AppTheme.colors
     Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(text, color = color, fontSize = 14.sp)
+            Text(text, color = color ?: colors.textMuted, fontSize = 14.sp)
             if (onRetry != null) {
-                Spacer(Modifier.height(10.dp))
-                Button(onClick = onRetry, colors = ButtonDefaults.buttonColors(containerColor = Blue600)) { Text("Retry") }
+                Spacer(Modifier.height(12.dp))
+                Button(
+                    onClick = onRetry,
+                    colors = ButtonDefaults.buttonColors(containerColor = colors.primary),
+                    shape = RoundedCornerShape(ControlRadius)
+                ) {
+                    Text("Retry", fontWeight = FontWeight.Bold)
+                }
             }
         }
     }

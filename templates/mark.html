@@ -74,6 +74,15 @@
   </div>
 
   {% if date_iso %}
+  <div class="mark-progress-wrap" aria-live="polite">
+    <div class="mark-progress-meta">
+      <span id="markedProgressLabel" class="mark-progress-label">0 / {{ students|length }} marked</span>
+      <span id="markedProgressSub" class="mark-progress-sub">Ready</span>
+    </div>
+    <div class="mark-progress-track">
+      <div id="markedProgressFill" class="mark-progress-fill" style="width:0%"></div>
+    </div>
+  </div>
   <div class="topic-container">
     <input type="text" id="topic" class="topic-field" placeholder="Lesson topic or lecture summary (optional)" value="{{ topic }}" maxlength="120">
   </div>

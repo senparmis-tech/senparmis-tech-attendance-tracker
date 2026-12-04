@@ -4,6 +4,7 @@ import android.widget.Toast
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
@@ -11,6 +12,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -25,7 +27,6 @@ import kotlinx.coroutines.launch
 
 private fun num(d: Double): String = if (d % 1.0 == 0.0) d.toInt().toString() else d.toString()
 
-/** Category weights, the weight lock, and adding or deleting exams, quizzes and activities. */
 @Composable
 fun GradeSetupScreen(
     subject: String,
@@ -34,6 +35,7 @@ fun GradeSetupScreen(
     onRollCall: (itemId: Int) -> Unit
 ) {
     val app = AttendanceApp.instance
+    val colors = AppTheme.colors
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
@@ -91,19 +93,22 @@ fun GradeSetupScreen(
     Scaffold(
         topBar = {
             AcademicTopBar(
-                title = "Grade setup",
+                title = "Grade Setup",
                 subtitle = "$subject · $section",
+                showBrandCrest = false,
                 actions = {
-                    IconButton(onClick = onNavigateBack) { Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = Slate400) }
+                    IconButton(onClick = onNavigateBack, modifier = Modifier.size(44.dp)) {
+                        Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = colors.textMuted)
+                    }
                 }
             )
         },
-        containerColor = Navy950
+        containerColor = colors.page
     ) { padding ->
         val d = data
         when {
-            loading -> Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Blue500) }
-            error != null || d == null -> Box(Modifier.fillMaxSize().padding(padding)) { CenterMessage(error ?: "Could not load.", AbsentRed) { load() } }
+            loading -> Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = colors.primary) }
+            error != null || d == null -> Box(Modifier.fillMaxSize().padding(padding)) { CenterMessage(error ?: "Could not load.", colors.absentFg) { load() } }
             else -> {
                 val readOnly = d.is_archived
                 LazyColumn(
@@ -116,61 +121,80 @@ fun GradeSetupScreen(
                     item {
                         Panel {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                Text("Category weights", color = Slate50, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                                Text("Category weights", color = colors.textPrimary, fontWeight = FontWeight.Bold, fontSize = 14.5.sp)
                                 if (!readOnly) TextButton(enabled = !busy, onClick = {
                                     act("/api/grade_lock", if (d.locked) "Weights unlocked." else "Weights locked.",
                                         "subject" to subject, "section" to section, "locked" to !d.locked)
-                                }) { Text(if (d.locked) "Locked: tap to unlock" else "Unlocked: tap to lock", fontSize = 12.sp) }
+                                }) { Text(if (d.locked) "Locked · Unlock" else "Unlocked · Lock", fontSize = 12.sp, color = colors.link) }
                             }
-                            Text("Weights must add up to 100%.", color = Slate400, fontSize = 12.sp)
-                            Spacer(Modifier.height(6.dp))
+                            Text("Weights must add up to 100%.", color = colors.textMuted, fontSize = 12.sp)
+                            Spacer(Modifier.height(8.dp))
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                listOf(Triple("Exam %", exam, { v: String -> exam = v }),
+                                listOf(
+                                    Triple("Exam %", exam, { v: String -> exam = v }),
                                     Triple("Quiz %", quiz, { v: String -> quiz = v }),
-                                    Triple("Activity %", activity, { v: String -> activity = v })).forEach { (label, value, set) ->
+                                    Triple("Activity %", activity, { v: String -> activity = v })
+                                ).forEach { (label, value, set) ->
                                     OutlinedTextField(
-                                        value = value, onValueChange = { set(it.filter { c -> c.isDigit() || c == '.' }.take(6)) },
-                                        label = { Text(label) }, singleLine = true, enabled = !d.locked && !readOnly,
+                                        value = value,
+                                        onValueChange = { set(it.filter { c -> c.isDigit() || c == '.' }.take(6)) },
+                                        label = { Text(label) },
+                                        singleLine = true,
+                                        shape = RoundedCornerShape(ControlRadius),
+                                        enabled = !d.locked && !readOnly,
                                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                                         modifier = Modifier.weight(1f)
                                     )
                                 }
                             }
                             if (!d.locked && !readOnly) {
-                                Spacer(Modifier.height(8.dp))
+                                Spacer(Modifier.height(10.dp))
                                 Button(
                                     enabled = !busy,
                                     onClick = {
                                         act("/api/grade_weights", "Weights saved.", "subject" to subject, "section" to section,
                                             "exam" to exam, "quiz" to quiz, "activity" to activity)
                                     },
-                                    colors = ButtonDefaults.buttonColors(containerColor = Blue600)
-                                ) { Text("Save weights", fontWeight = FontWeight.Bold) }
+                                    colors = ButtonDefaults.buttonColors(containerColor = colors.primary),
+                                    shape = RoundedCornerShape(ControlRadius)
+                                ) { Text("Save weights", color = Color.White, fontWeight = FontWeight.Bold) }
                             }
                         }
                     }
 
                     if (!readOnly) item {
                         Panel {
-                            Text("Add exam, quiz or activity", color = Slate50, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                            Text("Add exam, quiz or activity", color = colors.textPrimary, fontWeight = FontWeight.Bold, fontSize = 14.5.sp)
                             Spacer(Modifier.height(8.dp))
                             ChipRow(listOf("Exam", "Quiz", "Activity"), category) { category = it }
                             OutlinedTextField(
-                                value = title, onValueChange = { title = it }, label = { Text("Title (e.g. Midterm Exam, Quiz 1)") },
-                                singleLine = true, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+                                value = title,
+                                onValueChange = { title = it },
+                                label = { Text("Title (e.g. Midterm Exam, Quiz 1)") },
+                                singleLine = true,
+                                shape = RoundedCornerShape(ControlRadius),
+                                modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
                             )
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
                                 OutlinedTextField(
-                                    value = maxScore, onValueChange = { maxScore = it.filter { c -> c.isDigit() || c == '.' }.take(7) },
-                                    label = { Text("Max points") }, singleLine = true,
-                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f)
+                                    value = maxScore,
+                                    onValueChange = { maxScore = it.filter { c -> c.isDigit() || c == '.' }.take(7) },
+                                    label = { Text("Max points") },
+                                    singleLine = true,
+                                    shape = RoundedCornerShape(ControlRadius),
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                    modifier = Modifier.weight(1f)
                                 )
                                 OutlinedTextField(
-                                    value = itemDate, onValueChange = { itemDate = it }, label = { Text("Date (YYYY-MM-DD)") },
-                                    singleLine = true, modifier = Modifier.weight(1.2f)
+                                    value = itemDate,
+                                    onValueChange = { itemDate = it },
+                                    label = { Text("Date (YYYY-MM-DD)") },
+                                    singleLine = true,
+                                    shape = RoundedCornerShape(ControlRadius),
+                                    modifier = Modifier.weight(1.2f)
                                 )
                             }
-                            Spacer(Modifier.height(8.dp))
+                            Spacer(Modifier.height(10.dp))
                             Button(
                                 enabled = !busy && title.isNotBlank(),
                                 onClick = {
@@ -179,24 +203,29 @@ fun GradeSetupScreen(
                                         title = ""; itemDate = ""
                                     }
                                 },
-                                colors = ButtonDefaults.buttonColors(containerColor = Blue600)
-                            ) { Text("Add item", fontWeight = FontWeight.Bold) }
+                                colors = ButtonDefaults.buttonColors(containerColor = colors.primary),
+                                shape = RoundedCornerShape(ControlRadius)
+                            ) { Text("Add item", color = Color.White, fontWeight = FontWeight.Bold) }
                         }
                     }
 
                     item { SmallLabel("GRADED ITEMS (${d.items.size})") }
-                    if (d.items.isEmpty()) item { Text("Nothing added yet.", color = Slate500, fontSize = 13.sp) }
+                    if (d.items.isEmpty()) item { Text("Nothing added yet.", color = colors.textMuted, fontSize = 13.sp) }
                     items(d.items, key = { it.id }) { item ->
                         Panel {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
-                                    Text(item.title, color = Slate50, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                                    Text("${item.label} · out of ${num(item.max_score)}", color = Slate400, fontSize = 11.5.sp)
+                                    Text(item.title, color = colors.textPrimary, fontWeight = FontWeight.Bold, fontSize = 14.5.sp)
+                                    Text("${item.label} · out of ${num(item.max_score)}", color = colors.textMuted, fontSize = 11.5.sp)
                                 }
                                 if (!readOnly) {
-                                    Button(onClick = { onRollCall(item.id) }, colors = ButtonDefaults.buttonColors(containerColor = Blue600),
-                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)) { Text("Roll call", fontSize = 12.sp) }
-                                    TextButton(onClick = { deleteTarget = item }) { Text("Delete", fontSize = 12.sp, color = AbsentRed) }
+                                    Button(
+                                        onClick = { onRollCall(item.id) },
+                                        colors = ButtonDefaults.buttonColors(containerColor = colors.primary),
+                                        shape = RoundedCornerShape(ControlRadius),
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                                    ) { Text("Roll call", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+                                    TextButton(onClick = { deleteTarget = item }) { Text("Delete", fontSize = 12.sp, color = colors.absentFg) }
                                 }
                             }
                         }

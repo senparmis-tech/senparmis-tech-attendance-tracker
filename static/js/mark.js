@@ -453,6 +453,14 @@ function paint() {
   els.emptyMsg.style.display = visibleCount === 0 && (searchQuery || activeFilter !== 'all') ? 'block' : 'none';
 
   const total = students.length;
+  const markedTotal = total - counts.unmarked;
+  const progLabel = document.getElementById('markedProgressLabel');
+  const progSub = document.getElementById('markedProgressSub');
+  const progFill = document.getElementById('markedProgressFill');
+  if (progLabel) progLabel.textContent = `${markedTotal} / ${total} marked`;
+  if (progSub) progSub.textContent = counts.unmarked === 0 ? 'All students marked' : `${counts.unmarked} unmarked`;
+  if (progFill) progFill.style.width = (total > 0 ? Math.round((markedTotal / total) * 100) : 0) + '%';
+
   ['all', 'unmarked', 'p', 'x', 'l', 'e', 'r'].forEach((f, i) => {
     const el = document.getElementById('fcount-' + f);
     if (el) el.textContent = f === 'all' ? total : (f === 'unmarked' ? counts.unmarked : counts[f]);

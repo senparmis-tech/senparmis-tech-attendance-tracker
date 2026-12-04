@@ -8,17 +8,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Archive
-import androidx.compose.material.icons.filled.Book
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.Grade
-import androidx.compose.material.icons.filled.ListAlt
-import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -36,9 +31,12 @@ import java.time.format.DateTimeFormatter
 fun SubjectsScreen(
     onNavigateToMark: (subject: String, section: String, dateIso: String) -> Unit,
     onNavigateToRecords: (subject: String, section: String) -> Unit,
-    onNavigateToGrades: (subject: String, section: String) -> Unit
+    onNavigateToGrades: (subject: String, section: String) -> Unit,
+    onNavigateBack: (() -> Unit)? = null
 ) {
     val repository = AttendanceApp.instance.repository
+    val sessionManager = AttendanceApp.instance.sessionManager
+    val colors = AppTheme.colors
     val scope = rememberCoroutineScope()
 
     var subjects by remember { mutableStateOf<List<SubjectItem>>(emptyList()) }
@@ -47,9 +45,8 @@ fun SubjectsScreen(
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var showArchived by remember { mutableStateOf(false) }
 
-    // Only teachers and admins can archive or restore; section monitors can't.
-    val sessionManager = AttendanceApp.instance.sessionManager
-    val canArchive = sessionManager.getUserRole() == "teacher" && !sessionManager.isMonitor()
+    val isMonitor = sessionManager.isMonitor()
+    val canArchive = sessionManager.getUserRole() == "teacher" && !isMonitor
     val context = LocalContext.current
     var archiveTarget by remember { mutableStateOf<SubjectItem?>(null) }
     var restoreTarget by remember { mutableStateOf<ArchivedSubjectItem?>(null) }
@@ -79,13 +76,14 @@ fun SubjectsScreen(
     archiveTarget?.let { target ->
         AlertDialog(
             onDismissRequest = { if (!working) archiveTarget = null },
-            containerColor = Navy900,
-            title = { Text("Archive ${target.name}?", color = Slate50) },
+            containerColor = colors.surface,
+            shape = RoundedCornerShape(PanelRadius),
+            title = { Text("Archive ${target.name}?", color = colors.textPrimary, fontWeight = FontWeight.Bold) },
             text = {
                 Column {
                     Text(
-                        "It will be hidden from roll call and the dashboard. Its attendance and grades are kept, and you can restore it later.",
-                        color = Slate300,
+                        "It will be hidden from roll call and the dashboard. Attendance and grades remain preserved, and you can restore it anytime.",
+                        color = colors.textSecondary,
                         fontSize = 13.sp
                     )
                     Spacer(modifier = Modifier.height(12.dp))
@@ -94,13 +92,16 @@ fun SubjectsScreen(
                         onValueChange = { archiveNote = it.take(200) },
                         label = { Text("Note (optional)") },
                         singleLine = true,
+                        shape = RoundedCornerShape(ControlRadius),
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
             },
             confirmButton = {
-                TextButton(
+                Button(
                     enabled = !working,
+                    colors = ButtonDefaults.buttonColors(containerColor = colors.primary),
+                    shape = RoundedCornerShape(ControlRadius),
                     onClick = {
                         working = true
                         scope.launch {
@@ -116,10 +117,12 @@ fun SubjectsScreen(
                             }
                         }
                     }
-                ) { Text("Archive") }
+                ) { Text("Archive", color = Color.White, fontWeight = FontWeight.Bold) }
             },
             dismissButton = {
-                TextButton(enabled = !working, onClick = { archiveTarget = null }) { Text("Cancel") }
+                TextButton(enabled = !working, onClick = { archiveTarget = null }) {
+                    Text("Cancel", color = colors.textMuted)
+                }
             }
         )
     }
@@ -127,18 +130,21 @@ fun SubjectsScreen(
     restoreTarget?.let { target ->
         AlertDialog(
             onDismissRequest = { if (!working) restoreTarget = null },
-            containerColor = Navy900,
-            title = { Text("Restore ${target.name}?", color = Slate50) },
+            containerColor = colors.surface,
+            shape = RoundedCornerShape(PanelRadius),
+            title = { Text("Restore ${target.name}?", color = colors.textPrimary, fontWeight = FontWeight.Bold) },
             text = {
                 Text(
-                    "It goes back to the active list and roll call can be taken again.",
-                    color = Slate300,
+                    "It returns to your active subjects list so roll call can be recorded again.",
+                    color = colors.textSecondary,
                     fontSize = 13.sp
                 )
             },
             confirmButton = {
-                TextButton(
+                Button(
                     enabled = !working,
+                    colors = ButtonDefaults.buttonColors(containerColor = colors.primary),
+                    shape = RoundedCornerShape(ControlRadius),
                     onClick = {
                         working = true
                         scope.launch {
@@ -153,10 +159,12 @@ fun SubjectsScreen(
                             }
                         }
                     }
-                ) { Text("Restore") }
+                ) { Text("Restore", color = Color.White, fontWeight = FontWeight.Bold) }
             },
             dismissButton = {
-                TextButton(enabled = !working, onClick = { restoreTarget = null }) { Text("Cancel") }
+                TextButton(enabled = !working, onClick = { restoreTarget = null }) {
+                    Text("Cancel", color = colors.textMuted)
+                }
             }
         )
     }
@@ -165,52 +173,55 @@ fun SubjectsScreen(
         topBar = {
             AcademicTopBar(
                 title = "Subjects",
-                subtitle = "${subjects.size} active, ${archivedSubjects.size} archived",
+                subtitle = "${subjects.size} active · ${archivedSubjects.size} archived",
+                showBrandCrest = onNavigateBack == null,
                 actions = {
-                    IconButton(onClick = { loadData() }) {
-                        Icon(Icons.Default.Refresh, contentDescription = "Refresh", tint = Slate400)
+                    IconButton(onClick = { loadData() }, modifier = Modifier.size(44.dp)) {
+                        Icon(Icons.Default.Refresh, contentDescription = "Refresh", tint = colors.textMuted)
+                    }
+                    if (onNavigateBack != null) {
+                        IconButton(onClick = onNavigateBack, modifier = Modifier.size(44.dp)) {
+                            Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = colors.textMuted)
+                        }
                     }
                 }
             )
         },
-        containerColor = Navy950
+        containerColor = colors.page
     ) { padding ->
         if (isLoading) {
-            Box(
-                modifier = Modifier.fillMaxSize().padding(padding),
-                contentAlignment = Alignment.Center
-            ) {
-                CircularProgressIndicator(color = Blue500)
+            Box(modifier = Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(color = colors.primary)
             }
         } else if (errorMessage != null) {
-            Box(
-                modifier = Modifier.fillMaxSize().padding(padding).padding(16.dp),
-                contentAlignment = Alignment.Center
-            ) {
+            Box(modifier = Modifier.fillMaxSize().padding(padding).padding(16.dp), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(errorMessage!!, color = AbsentRed, fontSize = 14.sp)
+                    Text(errorMessage!!, color = colors.absentFg, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                     Spacer(modifier = Modifier.height(12.dp))
                     Button(
                         onClick = { loadData() },
-                        colors = ButtonDefaults.buttonColors(containerColor = Blue600)
-                    ) { Text("Retry") }
+                        colors = ButtonDefaults.buttonColors(containerColor = colors.primary),
+                        shape = RoundedCornerShape(ControlRadius)
+                    ) { Text("Retry", color = Color.White, fontWeight = FontWeight.Bold) }
                 }
             }
         } else {
             LazyColumn(
-                modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 14.dp),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .padding(horizontal = 14.dp),
                 contentPadding = PaddingValues(vertical = 14.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                // Active subjects header
                 item {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.Book, contentDescription = null, tint = Slate500, modifier = Modifier.size(14.dp))
+                        Icon(Icons.Default.Book, contentDescription = null, tint = colors.textMuted, modifier = Modifier.size(14.dp))
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = "Active subjects (${subjects.size})",
+                            text = "ACTIVE SUBJECTS (${subjects.size})",
                             style = MaterialTheme.typography.labelSmall,
-                            color = Slate400,
+                            color = colors.textMuted,
                             fontWeight = FontWeight.Bold
                         )
                     }
@@ -221,34 +232,23 @@ fun SubjectsScreen(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .background(Navy900, RoundedCornerShape(8.dp))
-                                .border(1.dp, Slate800, RoundedCornerShape(8.dp))
+                                .background(colors.surface, RoundedCornerShape(PanelRadius))
+                                .border(1.dp, colors.border, RoundedCornerShape(PanelRadius))
                                 .padding(24.dp),
                             contentAlignment = Alignment.Center
                         ) {
-                            Text(
-                                text = "No active subjects found.",
-                                color = Slate500,
-                                fontSize = 13.sp
-                            )
+                            Text("No active subjects found.", color = colors.textMuted, fontSize = 13.sp)
                         }
                     }
                 }
 
-                // Active subject cards
                 items(subjects) { subject ->
                     ActiveSubjectCard(
                         subject = subject,
-                        todayIso = todayIso,
-                        onMark = { section ->
-                            onNavigateToMark(subject.name, section, todayIso)
-                        },
-                        onRecords = { section ->
-                            onNavigateToRecords(subject.name, section)
-                        },
-                        onGrades = { section ->
-                            onNavigateToGrades(subject.name, section)
-                        },
+                        showGradesButton = !isMonitor,
+                        onMark = { section -> onNavigateToMark(subject.name, section, todayIso) },
+                        onRecords = { section -> onNavigateToRecords(subject.name, section) },
+                        onGrades = { section -> onNavigateToGrades(subject.name, section) },
                         canArchive = canArchive,
                         onArchive = {
                             archiveNote = ""
@@ -257,42 +257,34 @@ fun SubjectsScreen(
                     )
                 }
 
-                // Archived subjects toggle header
                 if (archivedSubjects.isNotEmpty()) {
                     item {
                         Card(
                             onClick = { showArchived = !showArchived },
-                            colors = CardDefaults.cardColors(containerColor = Navy900),
-                            border = androidx.compose.foundation.BorderStroke(1.dp, Slate800),
-                            shape = RoundedCornerShape(8.dp),
+                            colors = CardDefaults.cardColors(containerColor = colors.surface),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, colors.border),
+                            shape = RoundedCornerShape(PanelRadius),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Row(
-                                modifier = Modifier.fillMaxWidth().padding(14.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(14.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(Icons.Default.Archive, contentDescription = null, tint = Slate500, modifier = Modifier.size(16.dp))
+                                    Icon(Icons.Default.Archive, contentDescription = null, tint = colors.textMuted, modifier = Modifier.size(16.dp))
                                     Spacer(modifier = Modifier.width(8.dp))
                                     Column {
-                                        Text(
-                                            text = "Archived subjects",
-                                            fontWeight = FontWeight.Bold,
-                                            color = Slate300,
-                                            fontSize = 13.sp
-                                        )
-                                        Text(
-                                            text = "${archivedSubjects.size} subjects, records kept",
-                                            fontSize = 11.sp,
-                                            color = Slate500
-                                        )
+                                        Text("Archived subjects", fontWeight = FontWeight.Bold, color = colors.textPrimary, fontSize = 13.5.sp)
+                                        Text("${archivedSubjects.size} subjects · records preserved", fontSize = 11.5.sp, color = colors.textMuted)
                                     }
                                 }
                                 Icon(
                                     if (showArchived) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
                                     contentDescription = null,
-                                    tint = Slate500,
+                                    tint = colors.textMuted,
                                     modifier = Modifier.size(20.dp)
                                 )
                             }
@@ -303,6 +295,7 @@ fun SubjectsScreen(
                         items(archivedSubjects) { archived ->
                             ArchivedSubjectCard(
                                 archived = archived,
+                                showGradesButton = !isMonitor,
                                 onRecords = { onNavigateToRecords(archived.name, "") },
                                 onGrades = { onNavigateToGrades(archived.name, "") },
                                 canRestore = canArchive,
@@ -311,8 +304,6 @@ fun SubjectsScreen(
                         }
                     }
                 }
-
-                item { Spacer(modifier = Modifier.height(80.dp)) }
             }
         }
     }
@@ -321,23 +312,23 @@ fun SubjectsScreen(
 @Composable
 private fun ActiveSubjectCard(
     subject: SubjectItem,
-    todayIso: String,
+    showGradesButton: Boolean,
     onMark: (section: String) -> Unit,
     onRecords: (section: String) -> Unit,
     onGrades: (section: String) -> Unit,
     canArchive: Boolean,
     onArchive: () -> Unit
 ) {
+    val colors = AppTheme.colors
     var expanded by remember { mutableStateOf(subject.sections.size == 1) }
 
     Card(
-        colors = CardDefaults.cardColors(containerColor = Navy900),
-        border = androidx.compose.foundation.BorderStroke(1.dp, Slate800),
-        shape = RoundedCornerShape(8.dp),
+        colors = CardDefaults.cardColors(containerColor = colors.surface),
+        border = androidx.compose.foundation.BorderStroke(1.dp, colors.border),
+        shape = RoundedCornerShape(PanelRadius),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
-            // Subject name + section count
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -348,76 +339,62 @@ private fun ActiveSubjectCard(
                         text = subject.name,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
-                        color = Slate50
+                        color = colors.textPrimary
                     )
                     Text(
-                        text = "${subject.sections.size} section(s), ${subject.n_students} students",
-                        fontSize = 11.sp,
-                        color = Slate400,
+                        text = "${subject.sections.size} section(s) · ${subject.n_students} students",
+                        fontSize = 11.5.sp,
+                        color = colors.textMuted,
                         modifier = Modifier.padding(top = 2.dp)
                     )
                 }
                 if (subject.sections.size > 1) {
-                    IconButton(
-                        onClick = { expanded = !expanded },
-                        modifier = Modifier.size(32.dp)
-                    ) {
+                    IconButton(onClick = { expanded = !expanded }, modifier = Modifier.size(40.dp)) {
                         Icon(
                             if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
                             contentDescription = null,
-                            tint = Slate400,
-                            modifier = Modifier.size(18.dp)
+                            tint = colors.textMuted
                         )
                     }
                 }
             }
 
-            // Section list
             if (expanded || subject.sections.size == 1) {
                 Spacer(modifier = Modifier.height(10.dp))
                 subject.sections.forEach { section ->
                     SectionRow(
                         section = section,
+                        showGradesButton = showGradesButton,
                         onMark = { onMark(section) },
                         onRecords = { onRecords(section) },
                         onGrades = { onGrades(section) }
                     )
                     if (section != subject.sections.last()) {
-                        Divider(color = Slate800, thickness = 0.5.dp, modifier = Modifier.padding(vertical = 6.dp))
+                        HorizontalDivider(color = colors.border, thickness = 0.7.dp, modifier = Modifier.padding(vertical = 8.dp))
                     }
                 }
             } else if (subject.sections.size > 1) {
-                // Show condensed section pills when collapsed
                 Spacer(modifier = Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     subject.sections.take(5).forEach { section ->
                         Box(
                             modifier = Modifier
-                                .background(Navy800, RoundedCornerShape(4.dp))
-                                .border(1.dp, Slate700, RoundedCornerShape(4.dp))
+                                .background(colors.surfaceSubtle, RoundedCornerShape(6.dp))
+                                .border(1.dp, colors.borderStrong, RoundedCornerShape(6.dp))
                                 .padding(horizontal = 8.dp, vertical = 3.dp)
                         ) {
-                            Text(text = section, fontSize = 11.sp, color = Blue400, fontWeight = FontWeight.SemiBold)
-                        }
-                    }
-                    if (subject.sections.size > 5) {
-                        Box(
-                            modifier = Modifier
-                                .background(Navy800, RoundedCornerShape(4.dp))
-                                .padding(horizontal = 8.dp, vertical = 3.dp)
-                        ) {
-                            Text("+${subject.sections.size - 5} more", fontSize = 11.sp, color = Slate500)
+                            Text(text = section, fontSize = 11.sp, color = colors.brandAccent, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
-                Spacer(modifier = Modifier.height(2.dp))
                 TextButton(onClick = { expanded = true }) {
-                    Text("Tap to expand sections", fontSize = 11.sp, color = Blue400)
+                    Text("Expand sections", fontSize = 11.5.sp, color = colors.link, fontWeight = FontWeight.SemiBold)
                 }
             }
+
             if (canArchive) {
                 TextButton(onClick = onArchive, modifier = Modifier.align(Alignment.End)) {
-                    Text("Archive subject", fontSize = 12.sp, color = Slate400)
+                    Text("Archive subject", fontSize = 12.sp, color = colors.textMuted)
                 }
             }
         }
@@ -427,57 +404,54 @@ private fun ActiveSubjectCard(
 @Composable
 private fun SectionRow(
     section: String,
+    showGradesButton: Boolean,
     onMark: () -> Unit,
     onRecords: () -> Unit,
     onGrades: () -> Unit
 ) {
+    val colors = AppTheme.colors
     Column {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+        Box(
+            modifier = Modifier
+                .background(colors.surfaceSubtle, RoundedCornerShape(6.dp))
+                .border(1.dp, colors.borderStrong, RoundedCornerShape(6.dp))
+                .padding(horizontal = 8.dp, vertical = 3.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .background(Navy800, RoundedCornerShape(4.dp))
-                    .border(1.dp, Slate700, RoundedCornerShape(4.dp))
-                    .padding(horizontal = 8.dp, vertical = 3.dp)
-            ) {
-                Text(text = section, fontSize = 12.sp, color = Blue400, fontWeight = FontWeight.ExtraBold)
-            }
+            Text(text = section, fontSize = 11.5.sp, color = colors.brandAccent, fontWeight = FontWeight.ExtraBold)
         }
         Spacer(modifier = Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(
                 onClick = onMark,
-                shape = RoundedCornerShape(6.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Blue600),
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                modifier = Modifier.weight(1.4f)
+                shape = RoundedCornerShape(ControlRadius),
+                colors = ButtonDefaults.buttonColors(containerColor = colors.primary),
+                modifier = Modifier
+                    .weight(1.3f)
+                    .heightIn(min = 44.dp)
             ) {
-                Text("Roll Call", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                Text("Mark now", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.5.sp)
             }
             OutlinedButton(
                 onClick = onRecords,
-                shape = RoundedCornerShape(6.dp),
-                border = androidx.compose.foundation.BorderStroke(1.dp, Slate700),
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                modifier = Modifier.weight(1f)
+                shape = RoundedCornerShape(ControlRadius),
+                border = androidx.compose.foundation.BorderStroke(1.dp, colors.borderStrong),
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 44.dp)
             ) {
-                Icon(Icons.Default.ListAlt, contentDescription = null, modifier = Modifier.size(14.dp), tint = Slate400)
-                Spacer(modifier = Modifier.width(4.dp))
-                Text("Records", fontSize = 12.sp, color = Slate200)
+                Text("Records", fontSize = 12.sp, color = colors.textSecondary, fontWeight = FontWeight.SemiBold)
             }
-            OutlinedButton(
-                onClick = onGrades,
-                shape = RoundedCornerShape(6.dp),
-                border = androidx.compose.foundation.BorderStroke(1.dp, Slate700),
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                modifier = Modifier.weight(1f)
-            ) {
-                Icon(Icons.Default.Grade, contentDescription = null, modifier = Modifier.size(14.dp), tint = Slate400)
-                Spacer(modifier = Modifier.width(4.dp))
-                Text("Grades", fontSize = 12.sp, color = Slate200)
+            if (showGradesButton) {
+                OutlinedButton(
+                    onClick = onGrades,
+                    shape = RoundedCornerShape(ControlRadius),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, colors.borderStrong),
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 44.dp)
+                ) {
+                    Text("Grades", fontSize = 12.sp, color = colors.textSecondary, fontWeight = FontWeight.SemiBold)
+                }
             }
         }
     }
@@ -486,15 +460,17 @@ private fun SectionRow(
 @Composable
 private fun ArchivedSubjectCard(
     archived: ArchivedSubjectItem,
+    showGradesButton: Boolean,
     onRecords: () -> Unit,
     onGrades: () -> Unit,
     canRestore: Boolean,
     onRestore: () -> Unit
 ) {
+    val colors = AppTheme.colors
     Card(
-        colors = CardDefaults.cardColors(containerColor = Navy850),
-        border = androidx.compose.foundation.BorderStroke(1.dp, Slate800),
-        shape = RoundedCornerShape(8.dp),
+        colors = CardDefaults.cardColors(containerColor = colors.surface),
+        border = androidx.compose.foundation.BorderStroke(1.dp, colors.border),
+        shape = RoundedCornerShape(PanelRadius),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
@@ -504,35 +480,21 @@ private fun ArchivedSubjectCard(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = archived.name,
-                        style = MaterialTheme.typography.bodyLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        color = Slate300
-                    )
+                    Text(archived.name, fontWeight = FontWeight.Bold, color = colors.textPrimary, fontSize = 14.5.sp)
                     if (archived.archived_at != null) {
-                        Text(
-                            text = "Archived ${archived.archived_at.take(10)}",
-                            fontSize = 10.sp,
-                            color = Slate500
-                        )
+                        Text("Archived ${archived.archived_at.take(10)}", fontSize = 10.5.sp, color = colors.textMuted)
                     }
                     if (!archived.archive_note.isNullOrBlank()) {
-                        Text(
-                            text = archived.archive_note,
-                            fontSize = 11.sp,
-                            color = Slate400,
-                            modifier = Modifier.padding(top = 2.dp)
-                        )
+                        Text(archived.archive_note, fontSize = 11.5.sp, color = colors.textSecondary, modifier = Modifier.padding(top = 2.dp))
                     }
                 }
                 Box(
                     modifier = Modifier
-                        .background(Navy700, RoundedCornerShape(4.dp))
-                        .border(1.dp, Slate700, RoundedCornerShape(4.dp))
+                        .background(colors.surfaceSubtle, RoundedCornerShape(6.dp))
+                        .border(1.dp, colors.borderStrong, RoundedCornerShape(6.dp))
                         .padding(horizontal = 8.dp, vertical = 3.dp)
                 ) {
-                    Text("Archived", fontSize = 10.sp, color = Slate500, fontWeight = FontWeight.ExtraBold)
+                    Text("Archived", fontSize = 10.5.sp, color = colors.textMuted, fontWeight = FontWeight.Bold)
                 }
             }
 
@@ -541,32 +503,39 @@ private fun ArchivedSubjectCard(
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(
                     onClick = onRecords,
-                    shape = RoundedCornerShape(6.dp),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, Slate700),
-                    modifier = Modifier.weight(1f)
+                    shape = RoundedCornerShape(ControlRadius),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, colors.borderStrong),
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 44.dp)
                 ) {
-                    Text("Records", fontSize = 12.sp, color = Slate300)
+                    Text("Records", fontSize = 12.sp, color = colors.textSecondary)
                 }
-                OutlinedButton(
-                    onClick = onGrades,
-                    shape = RoundedCornerShape(6.dp),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, Slate700),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Text("Gradebook", fontSize = 12.sp, color = Slate300)
+                if (showGradesButton) {
+                    OutlinedButton(
+                        onClick = onGrades,
+                        shape = RoundedCornerShape(ControlRadius),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, colors.borderStrong),
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 44.dp)
+                    ) {
+                        Text("Grades", fontSize = 12.sp, color = colors.textSecondary)
+                    }
                 }
                 if (canRestore) {
                     Button(
                         onClick = onRestore,
-                        shape = RoundedCornerShape(6.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = Blue600),
-                        modifier = Modifier.weight(1f)
+                        shape = RoundedCornerShape(ControlRadius),
+                        colors = ButtonDefaults.buttonColors(containerColor = colors.primary),
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 44.dp)
                     ) {
-                        Text("Restore", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text("Restore", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }
         }
     }
 }
-

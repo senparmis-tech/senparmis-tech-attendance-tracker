@@ -1286,6 +1286,8 @@ def api_records():
         ok=True,
         subject=subject,
         section=section,
+        subjects=subjects,
+        sections=sec_names,
         is_archived=is_arch,
         dates=dates,
         rows=rows,

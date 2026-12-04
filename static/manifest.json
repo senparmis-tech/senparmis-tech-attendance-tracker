@@ -12,6 +12,18 @@
   "categories": ["education", "productivity"],
   "icons": [
     {
+      "src": "/static/img/app_logo_192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/static/img/app_logo_duty.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
       "src": "/static/img/eclaro_eagle_watermark.png",
       "sizes": "455x439",
       "type": "image/png",

@@ -6,9 +6,12 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import com.senparmitech.attendancetracker.AttendanceApp
+import com.senparmitech.attendancetracker.ui.theme.AppTheme
 import com.senparmitech.attendancetracker.ui.theme.AttendanceTrackerTheme
-import com.senparmitech.attendancetracker.ui.theme.Navy950
 
 class MainActivity : ComponentActivity() {
 
@@ -16,10 +19,11 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            AttendanceTrackerTheme {
+            val isDark by AttendanceApp.instance.sessionManager.darkThemeState.collectAsState()
+            AttendanceTrackerTheme(darkTheme = isDark) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
-                    color = Navy950
+                    color = AppTheme.colors.page
                 ) {
                     AppNavigation()
                 }

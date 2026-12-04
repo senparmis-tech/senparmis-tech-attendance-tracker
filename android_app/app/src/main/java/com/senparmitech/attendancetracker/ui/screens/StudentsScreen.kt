@@ -4,12 +4,15 @@ import android.widget.Toast
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -25,10 +28,11 @@ import kotlinx.coroutines.launch
 private enum class StuDialog { ADD, SUBJECT, SECTION_ADD, SECTION_RENAME, SECTION_DELETE, EDIT, REMOVE, DELETE_SUBJECT }
 
 @Composable
-fun StudentsScreen() {
+fun StudentsScreen(onNavigateBack: (() -> Unit)? = null) {
     val app = AttendanceApp.instance
     val repo = app.repository
     val manage = app.manage
+    val colors = AppTheme.colors
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val isMonitor = app.sessionManager.isMonitor()
@@ -79,7 +83,6 @@ fun StudentsScreen() {
 
     fun close() { dialog = null; target = null; formError = null; busy = false }
 
-    /** Run a change; on success close the dialog, show [done] and reload. */
     fun run(path: String, done: String, reloadSubjects: Boolean = false, onOk: () -> Unit = {}, f: Array<Pair<String, Any?>>) {
         busy = true
         formError = null
@@ -131,13 +134,13 @@ fun StudentsScreen() {
 
         StuDialog.SECTION_DELETE -> ConfirmDialog(
             title = "Delete section $section?", confirm = "Delete", busy = busy,
-            text = "All attendance records of this section are removed. A backup is saved first.",
+            text = "All attendance records of this section are removed. An automatic backup is saved first.",
             onDismiss = { close() }
         ) { run("/api/section_delete", "Section deleted.", reloadSubjects = true, f = arrayOf("subject" to subject, "section" to section)) }
 
         StuDialog.DELETE_SUBJECT -> ConfirmDialog(
             title = "Delete $subject?", confirm = "Delete subject", busy = busy,
-            text = "This permanently removes the subject, all its sections and its attendance records. Archive it instead if it is only finished.",
+            text = "This permanently removes the subject, all its sections, and attendance records. An automatic backup is saved first. Archive it instead if the term is simply finished.",
             onDismiss = { close() }
         ) { run("/api/subject_delete", "Subject deleted.", reloadSubjects = true, onOk = { subject = "" }, f = arrayOf("subject" to subject)) }
 
@@ -157,12 +160,13 @@ fun StudentsScreen() {
         StuDialog.REMOVE -> target?.let { s ->
             AlertDialog(
                 onDismissRequest = { if (!busy) close() },
-                containerColor = Navy900,
-                title = { Text("Remove ${s.name}?", color = Slate50, fontSize = 17.sp) },
+                containerColor = colors.surface,
+                shape = RoundedCornerShape(PanelRadius),
+                title = { Text("Remove ${s.name}?", color = colors.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold) },
                 text = {
                     Column {
-                        Text("Removing from this section deletes their attendance marks here.", color = Slate300, fontSize = 13.sp)
-                        if (formError != null) Text(formError!!, color = AbsentRed, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+                        Text("Removing from this section deletes their attendance marks here.", color = colors.textSecondary, fontSize = 13.sp)
+                        if (formError != null) Text(formError!!, color = colors.absentFg, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
                     }
                 },
                 confirmButton = {
@@ -170,14 +174,14 @@ fun StudentsScreen() {
                         TextButton(enabled = !busy, onClick = {
                             run("/api/students_remove", "Removed ${s.name}.",
                                 f = arrayOf("subject" to subject, "section" to section, "row" to s.row, "name" to s.name))
-                        }) { Text("This section") }
+                        }) { Text("This section", color = colors.link, fontWeight = FontWeight.Bold) }
                         if (canEditStructure) TextButton(enabled = !busy, onClick = {
                             run("/api/students_remove", "Removed ${s.name}.",
                                 f = arrayOf("subject" to subject, "section" to section, "name" to s.name, "everywhere" to true))
-                        }) { Text("Everywhere", color = AbsentRed) }
+                        }) { Text("Everywhere", color = colors.absentFg, fontWeight = FontWeight.Bold) }
                     }
                 },
-                dismissButton = { TextButton(enabled = !busy, onClick = { close() }) { Text("Cancel") } }
+                dismissButton = { TextButton(enabled = !busy, onClick = { close() }) { Text("Cancel", color = colors.textMuted) } }
             )
         }
         null -> {}
@@ -186,17 +190,28 @@ fun StudentsScreen() {
     Scaffold(
         topBar = {
             AcademicTopBar(
-                title = "Students & Subjects",
+                title = "Students & Roster",
                 subtitle = if (subject.isNotBlank()) "$subject · $section" else "Roster management",
+                showBrandCrest = onNavigateBack == null,
                 actions = {
-                    IconButton(onClick = { loadSubjects() }) { Icon(Icons.Default.Refresh, contentDescription = "Refresh", tint = Slate400) }
+                    IconButton(onClick = { loadSubjects() }, modifier = Modifier.size(44.dp)) {
+                        Icon(Icons.Default.Refresh, contentDescription = "Refresh", tint = colors.textMuted)
+                    }
+                    if (onNavigateBack != null) {
+                        IconButton(onClick = onNavigateBack, modifier = Modifier.size(44.dp)) {
+                            Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = colors.textMuted)
+                        }
+                    }
                 }
             )
         },
-        containerColor = Navy950
+        containerColor = colors.page
     ) { padding ->
         LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 14.dp),
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .padding(horizontal = 14.dp),
             contentPadding = PaddingValues(vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
@@ -208,11 +223,25 @@ fun StudentsScreen() {
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     Button(
-                        onClick = { dialog = StuDialog.ADD }, enabled = subject.isNotBlank() && data?.is_archived != true,
-                        colors = ButtonDefaults.buttonColors(containerColor = Blue600), modifier = Modifier.weight(1f)
-                    ) { Text("Add students", fontSize = 12.5.sp, fontWeight = FontWeight.Bold) }
-                    if (canEditStructure) OutlinedButton(onClick = { dialog = StuDialog.SUBJECT }, modifier = Modifier.weight(1f)) {
-                        Text("New subject", fontSize = 12.5.sp, color = Slate200)
+                        onClick = { dialog = StuDialog.ADD },
+                        enabled = subject.isNotBlank() && data?.is_archived != true,
+                        colors = ButtonDefaults.buttonColors(containerColor = colors.primary),
+                        shape = RoundedCornerShape(ControlRadius),
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 44.dp)
+                    ) { Text("Add students", color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.Bold) }
+                    if (canEditStructure) {
+                        OutlinedButton(
+                            onClick = { dialog = StuDialog.SUBJECT },
+                            shape = RoundedCornerShape(ControlRadius),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, colors.borderStrong),
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 44.dp)
+                        ) {
+                            Text("New subject", fontSize = 12.5.sp, color = colors.textSecondary, fontWeight = FontWeight.SemiBold)
+                        }
                     }
                 }
             }
@@ -222,12 +251,14 @@ fun StudentsScreen() {
                         SmallLabel("SECTIONS AND SUBJECT")
                         Spacer(Modifier.height(6.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            TextButton(onClick = { dialog = StuDialog.SECTION_ADD }) { Text("Add section", fontSize = 12.sp) }
-                            TextButton(onClick = { dialog = StuDialog.SECTION_RENAME }) { Text("Rename", fontSize = 12.sp) }
+                            TextButton(onClick = { dialog = StuDialog.SECTION_ADD }) { Text("Add section", fontSize = 12.sp, color = colors.link) }
+                            TextButton(onClick = { dialog = StuDialog.SECTION_RENAME }) { Text("Rename", fontSize = 12.sp, color = colors.link) }
                             if ((subjects.firstOrNull { it.name == subject }?.sections?.size ?: 0) > 1)
-                                TextButton(onClick = { dialog = StuDialog.SECTION_DELETE }) { Text("Delete", fontSize = 12.sp, color = AbsentRed) }
+                                TextButton(onClick = { dialog = StuDialog.SECTION_DELETE }) { Text("Delete", fontSize = 12.sp, color = colors.absentFg) }
                         }
-                        TextButton(onClick = { dialog = StuDialog.DELETE_SUBJECT }) { Text("Delete subject $subject", fontSize = 12.sp, color = AbsentRed) }
+                        TextButton(onClick = { dialog = StuDialog.DELETE_SUBJECT }) {
+                            Text("Delete subject $subject", fontSize = 12.sp, color = colors.absentFg)
+                        }
                     }
                 }
             }
@@ -236,35 +267,39 @@ fun StudentsScreen() {
             }
             item {
                 OutlinedTextField(
-                    value = query, onValueChange = { query = it }, singleLine = true,
-                    placeholder = { Text("Search by name or student ID", fontSize = 12.sp) },
+                    value = query,
+                    onValueChange = { query = it },
+                    singleLine = true,
+                    shape = RoundedCornerShape(ControlRadius),
+                    placeholder = { Text("Search by name or student ID", fontSize = 12.5.sp, color = colors.textMuted) },
                     modifier = Modifier.fillMaxWidth()
                 )
             }
             when {
-                loading -> item { Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Blue500) } }
-                error != null -> item { Text(error!!, color = AbsentRed, fontSize = 13.sp) }
-                rows.isEmpty() -> item { Text("No students yet. Use Add students.", color = Slate500, fontSize = 13.sp) }
+                loading -> item { Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = colors.primary) } }
+                error != null -> item { Text(error!!, color = colors.absentFg, fontSize = 13.sp) }
+                rows.isEmpty() -> item { Text("No students yet. Tap Add students above.", color = colors.textMuted, fontSize = 13.sp) }
                 else -> items(rows, key = { it.row }) { s ->
                     Panel {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                             Column(Modifier.weight(1f)) {
-                                Text(s.name, color = Slate50, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                                if (!s.student_no.isNullOrBlank()) Text("ID ${s.student_no}", color = Slate400, fontSize = 11.sp)
+                                Text(s.name, color = colors.textPrimary, fontWeight = FontWeight.Bold, fontSize = 14.5.sp)
+                                if (!s.student_no.isNullOrBlank()) Text("ID ${s.student_no}", color = colors.textMuted, fontSize = 11.sp)
                             }
                             s.rate?.let { r ->
                                 val pct = (r * 100).toInt()
-                                Tag("$pct%", if (pct < 80) AbsentRed else PresentGreen)
+                                Tag("$pct%", if (pct < 80) colors.absentFg else colors.presentFg)
                             }
                         }
                         val extra = listOfNotNull(
                             s.guardian_name?.takeIf { it.isNotBlank() }?.let { "Guardian: $it" },
-                            s.guardian_phone?.takeIf { it.isNotBlank() }, s.email?.takeIf { it.isNotBlank() }
+                            s.guardian_phone?.takeIf { it.isNotBlank() },
+                            s.email?.takeIf { it.isNotBlank() }
                         ).joinToString(" · ")
-                        if (extra.isNotBlank()) Text(extra, color = Slate400, fontSize = 11.5.sp, modifier = Modifier.padding(top = 4.dp))
+                        if (extra.isNotBlank()) Text(extra, color = colors.textSecondary, fontSize = 11.5.sp, modifier = Modifier.padding(top = 4.dp))
                         Row {
-                            TextButton(onClick = { target = s; dialog = StuDialog.EDIT }) { Text("Edit profile", fontSize = 12.sp) }
-                            TextButton(onClick = { target = s; dialog = StuDialog.REMOVE }) { Text("Remove", fontSize = 12.sp, color = AbsentRed) }
+                            TextButton(onClick = { target = s; dialog = StuDialog.EDIT }) { Text("Edit profile", fontSize = 12.sp, color = colors.link) }
+                            TextButton(onClick = { target = s; dialog = StuDialog.REMOVE }) { Text("Remove", fontSize = 12.sp, color = colors.absentFg) }
                         }
                     }
                 }

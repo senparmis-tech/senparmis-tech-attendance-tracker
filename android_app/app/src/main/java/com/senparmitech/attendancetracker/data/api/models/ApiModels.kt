@@ -175,6 +175,8 @@ data class RecordsResponse(
     val ok: Boolean,
     val subject: String,
     val section: String,
+    val subjects: List<String> = emptyList(),
+    val sections: List<String> = emptyList(),
     val is_archived: Boolean = false,
     val dates: List<RecordDate> = emptyList(),
     val rows: List<RecordRow> = emptyList(),

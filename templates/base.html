@@ -10,8 +10,8 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Attendance">
   <link rel="manifest" href="{{ url_for('static', filename='manifest.json') }}">
-  <link rel="icon" type="image/jpeg" sizes="455x439" href="{{ url_for('static', filename='img/eclaro_eagle.jpg') }}">
-  <link rel="apple-touch-icon" sizes="455x439" href="{{ url_for('static', filename='img/eclaro_eagle_watermark.png') }}">
+  <link rel="icon" type="image/png" sizes="192x192" href="{{ url_for('static', filename='img/app_logo_192.png') }}">
+  <link rel="apple-touch-icon" sizes="512x512" href="{{ url_for('static', filename='img/app_logo_duty.png') }}">
   <title>{% block title %}Eclaro Academy · Senparmis Tech Attendance Tracker{% endblock %}</title>
   <script>
     // Matches auth.py: gate() reads the X-CSRF-Token request header for JSON POSTs.
@@ -43,7 +43,7 @@
       <!-- Institutional Brand -->
       <a href="{{ url_for('dashboard') if role == 'teacher' else (url_for('records') if role == 'student' else url_for('login')) }}" class="brand" aria-label="Eclaro Academy Attendance Portal">
         <span class="brand-badge" aria-hidden="true">
-          <img src="{{ url_for('static', filename='img/eclaro_eagle.jpg') }}" alt="Eclaro Academy Crest">
+          <img src="{{ url_for('static', filename='img/app_logo_192.png') }}" alt="Eclaro Academy Crest">
         </span>
         <div class="brand-titles">
           <span class="brand-title">Eclaro Academy</span>

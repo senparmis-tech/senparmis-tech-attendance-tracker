@@ -32,6 +32,22 @@ class SessionManager(context: Context) {
     private val _isLoggedInState = MutableStateFlow(isLoggedIn())
     val isLoggedInState: StateFlow<Boolean> = _isLoggedInState.asStateFlow()
 
+    private val _darkThemeState = MutableStateFlow(isDarkTheme())
+    val darkThemeState: StateFlow<Boolean> = _darkThemeState.asStateFlow()
+
+    fun isDarkTheme(): Boolean {
+        return prefs.getBoolean(KEY_DARK_THEME, true)
+    }
+
+    fun setDarkTheme(dark: Boolean) {
+        prefs.edit().putBoolean(KEY_DARK_THEME, dark).apply()
+        _darkThemeState.value = dark
+    }
+
+    fun toggleDarkTheme() {
+        setDarkTheme(!isDarkTheme())
+    }
+
     fun getServerUrl(): String {
         return prefs.getString(KEY_SERVER_URL, DEFAULT_URL) ?: DEFAULT_URL
     }
@@ -137,6 +153,7 @@ class SessionManager(context: Context) {
         private const val KEY_IS_ADMIN = "key_is_admin"
         private const val KEY_IS_MONITOR = "key_is_monitor"
         private const val KEY_MONITOR_SEC_ID = "key_monitor_sec_id"
+        private const val KEY_DARK_THEME = "key_dark_theme"
 
         const val DEFAULT_URL = "https://tevtev.pythonanywhere.com"
     }

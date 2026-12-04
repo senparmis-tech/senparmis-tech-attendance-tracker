@@ -1,7 +1,9 @@
 package com.senparmitech.attendancetracker.ui.screens
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -9,32 +11,36 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Link
-import androidx.compose.material.icons.filled.Logout
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Save
-import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.senparmitech.attendancetracker.AttendanceApp
+import com.senparmitech.attendancetracker.R
 import com.senparmitech.attendancetracker.data.api.ApiClient
+import com.senparmitech.attendancetracker.data.api.SessionManager
 import com.senparmitech.attendancetracker.ui.components.AcademicTopBar
 import com.senparmitech.attendancetracker.ui.theme.*
 import kotlinx.coroutines.launch
 
 @Composable
 fun SettingsScreen(
+    isTabRoot: Boolean = false,
     onNavigateBack: () -> Unit,
+    onNavigateSubjects: () -> Unit = {},
+    onNavigateLookup: () -> Unit = {},
     onManageStudents: () -> Unit,
     onManageTerms: () -> Unit,
     onManageActivity: () -> Unit,
@@ -44,29 +50,36 @@ fun SettingsScreen(
 ) {
     val sessionManager = AttendanceApp.instance.sessionManager
     val repository = AttendanceApp.instance.repository
+    val colors = AppTheme.colors
     val scope = rememberCoroutineScope()
     val focusManager = LocalFocusManager.current
+
+    val isLoggedIn = sessionManager.isLoggedIn()
+    val storedRole = sessionManager.getUserRole()
+    val isMonitor = sessionManager.isMonitor()
+    val isDark by sessionManager.darkThemeState.collectAsState()
 
     var serverUrl by remember { mutableStateOf(sessionManager.getServerUrl()) }
     var urlSaved by remember { mutableStateOf(false) }
     var urlError by remember { mutableStateOf<String?>(null) }
 
-    var userProfile by remember { mutableStateOf<String?>(null) }
-    var userRole by remember { mutableStateOf<String?>(null) }
+    var userProfile by remember { mutableStateOf<String?>(sessionManager.getDisplayName().ifBlank { null }) }
+    var userRoleLabel by remember { mutableStateOf<String?>(null) }
 
     var logoutDialogOpen by remember { mutableStateOf(false) }
     var isLoggingOut by remember { mutableStateOf(false) }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(isLoggedIn) {
+        if (!isLoggedIn) return@LaunchedEffect
         val profile = repository.getMe()
         if (profile.isSuccess) {
             val p = profile.getOrNull()
-            userProfile = p?.display_name ?: sessionManager.getUsername()
-            userRole = when {
+            userProfile = p?.display_name ?: sessionManager.getDisplayName().ifBlank { "Student" }
+            userRoleLabel = when {
                 p?.is_admin == true -> "Administrator"
-                p?.is_monitor == true -> "Monitor"
-                p?.role == "student" -> "Student"
-                else -> "Teacher"
+                p?.is_monitor == true -> "Section Monitor${p.monitor_section_name?.let { " · $it" } ?: ""}"
+                p?.role == "student" -> "Student (Read-Only)"
+                else -> "Faculty Teacher"
             }
         }
     }
@@ -74,11 +87,10 @@ fun SettingsScreen(
     if (logoutDialogOpen) {
         AlertDialog(
             onDismissRequest = { logoutDialogOpen = false },
-            containerColor = Navy850,
-            titleContentColor = Slate50,
-            textContentColor = Slate400,
-            title = { Text("Sign Out", fontWeight = FontWeight.Bold) },
-            text = { Text("Are you sure you want to sign out of your account?") },
+            containerColor = colors.surface,
+            shape = RoundedCornerShape(PanelRadius),
+            title = { Text("Sign Out", color = colors.textPrimary, fontWeight = FontWeight.Bold) },
+            text = { Text("Are you sure you want to sign out of this device?", color = colors.textSecondary) },
             confirmButton = {
                 Button(
                     onClick = {
@@ -90,22 +102,16 @@ fun SettingsScreen(
                             onLogout()
                         }
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = AbsentRed.copy(alpha = 0.8f)),
+                    colors = ButtonDefaults.buttonColors(containerColor = colors.absentFg),
+                    shape = RoundedCornerShape(ControlRadius),
                     enabled = !isLoggingOut
                 ) {
-                    if (isLoggingOut) {
-                        CircularProgressIndicator(modifier = Modifier.size(16.dp), color = Slate50, strokeWidth = 2.dp)
-                    } else {
-                        Text("Sign Out", fontWeight = FontWeight.Bold)
-                    }
+                    Text("Sign Out", color = Color.White, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
-                OutlinedButton(
-                    onClick = { logoutDialogOpen = false },
-                    border = androidx.compose.foundation.BorderStroke(1.dp, Slate700)
-                ) {
-                    Text("Cancel", color = Slate200)
+                TextButton(onClick = { logoutDialogOpen = false }) {
+                    Text("Cancel", color = colors.textMuted)
                 }
             }
         )
@@ -114,16 +120,19 @@ fun SettingsScreen(
     Scaffold(
         topBar = {
             AcademicTopBar(
-                title = "Settings",
-                subtitle = "Application Configuration",
+                title = if (isTabRoot) "More & Workspace" else "Server & Settings",
+                subtitle = "Eclaro Academy · Senparmis Tech",
+                showBrandCrest = isTabRoot,
                 actions = {
-                    IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = Slate400)
+                    if (!isTabRoot) {
+                        IconButton(onClick = onNavigateBack, modifier = Modifier.size(44.dp)) {
+                            Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = colors.textMuted)
+                        }
                     }
                 }
             )
         },
-        containerColor = Navy950
+        containerColor = colors.page
     ) { padding ->
         Column(
             modifier = Modifier
@@ -133,83 +142,177 @@ fun SettingsScreen(
                 .padding(horizontal = 16.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // Account section
-            SectionHeader(icon = Icons.Default.Person, title = "ACCOUNT")
+            if (isLoggedIn) {
+                // Account Card with DUTY Crest
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = colors.surface),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, colors.border),
+                    shape = RoundedCornerShape(PanelRadius),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Image(
+                            painter = painterResource(R.drawable.app_logo_duty),
+                            contentDescription = "DUTY Crest",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .size(50.dp)
+                                .clip(RoundedCornerShape(CrestRadius))
+                                .border(1.dp, colors.borderStrong, RoundedCornerShape(CrestRadius))
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = userProfile ?: "Signed in",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = colors.textPrimary
+                            )
+                            Text(
+                                text = userRoleLabel ?: storedRole.replaceFirstChar { it.uppercase() },
+                                fontSize = 12.sp,
+                                color = colors.brandAccent,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "Eclaro Academy · Soaring Eagles",
+                                fontSize = 11.sp,
+                                color = colors.textMuted
+                            )
+                        }
+                    }
+                }
+
+                // Role-filtered Workspace Tools (Hidden for Read-Only Students)
+                if (storedRole == "teacher") {
+                    SectionHeader(icon = Icons.Default.Apps, title = "ACADEMIC TOOLS")
+
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = colors.surface),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, colors.border),
+                        shape = RoundedCornerShape(PanelRadius),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column {
+                            MenuTile(
+                                icon = Icons.Default.MenuBook,
+                                title = "Subjects & Archive",
+                                subtitle = "Browse active courses and archived terms",
+                                onClick = onNavigateSubjects
+                            )
+                            HorizontalDivider(color = colors.border, thickness = 0.7.dp)
+                            MenuTile(
+                                icon = Icons.Default.Search,
+                                title = "Student Lookup",
+                                subtitle = "Search profiles, guardian contacts, and standing",
+                                onClick = onNavigateLookup
+                            )
+                            HorizontalDivider(color = colors.border, thickness = 0.7.dp)
+                            MenuTile(
+                                icon = Icons.Default.Groups,
+                                title = "Students & Roster",
+                                subtitle = if (isMonitor) "View and update section roster" else "Manage subjects, sections, and student profiles",
+                                onClick = onManageStudents
+                            )
+                            if (!isMonitor) {
+                                HorizontalDivider(color = colors.border, thickness = 0.7.dp)
+                                MenuTile(
+                                    icon = Icons.Default.Tune,
+                                    title = "Grade Setup & Score Roll Call",
+                                    subtitle = "Configure category weights, exams, quizzes, and activities",
+                                    onClick = onManageGrades
+                                )
+                                HorizontalDivider(color = colors.border, thickness = 0.7.dp)
+                                MenuTile(
+                                    icon = Icons.Default.EventNote,
+                                    title = "Academic Terms",
+                                    subtitle = "Lock completed terms or inspect past periods",
+                                    onClick = onManageTerms
+                                )
+                                HorizontalDivider(color = colors.border, thickness = 0.7.dp)
+                                MenuTile(
+                                    icon = Icons.Default.AdminPanelSettings,
+                                    title = "Accounts & Access",
+                                    subtitle = "Change password or manage faculty accounts",
+                                    onClick = onManageAccounts
+                                )
+                            }
+                            HorizontalDivider(color = colors.border, thickness = 0.7.dp)
+                            MenuTile(
+                                icon = Icons.Default.History,
+                                title = "Activity Audit Log",
+                                subtitle = "Recent attendance saves and account events",
+                                onClick = onManageActivity
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Appearance Card (Light / Dark Mode)
+            SectionHeader(icon = Icons.Default.Palette, title = "APPEARANCE")
 
             Card(
-                colors = CardDefaults.cardColors(containerColor = Navy900),
-                border = androidx.compose.foundation.BorderStroke(1.dp, Slate800),
-                shape = RoundedCornerShape(8.dp),
+                colors = CardDefaults.cardColors(containerColor = colors.surface),
+                border = androidx.compose.foundation.BorderStroke(1.dp, colors.border),
+                shape = RoundedCornerShape(PanelRadius),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Text(
-                        text = userProfile ?: "Loading...",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = Slate50
-                    )
-                    if (userRole != null) {
-                        Spacer(modifier = Modifier.height(2.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = userRole!!,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Blue400,
-                            fontWeight = FontWeight.SemiBold
+                            text = if (isDark) "Dark Navy Theme" else "Light Institutional Theme",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 14.sp,
+                            color = colors.textPrimary
+                        )
+                        Text(
+                            text = "Switch between Eclaro dark (#08111F) and light (#F4F7FB) surfaces",
+                            fontSize = 11.5.sp,
+                            color = colors.textMuted
                         )
                     }
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = "Eclaro Academy · Senparmis Tech",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Slate400,
-                        fontSize = 11.sp
+                    Switch(
+                        checked = isDark,
+                        onCheckedChange = { sessionManager.setDarkTheme(it) },
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = Color.White,
+                            checkedTrackColor = colors.primary
+                        )
                     )
                 }
             }
 
-            // Server Configuration section
-            SectionHeader(icon = Icons.Default.Settings, title = "MANAGEMENT")
-            Card(
-                colors = CardDefaults.cardColors(containerColor = Navy900),
-                border = androidx.compose.foundation.BorderStroke(1.dp, Slate800),
-                shape = RoundedCornerShape(8.dp), modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = onManageStudents, modifier = Modifier.weight(1f)) { Text("Students") }
-                        OutlinedButton(onClick = onManageGrades, modifier = Modifier.weight(1f)) { Text("Grade setup") }
-                    }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = onManageTerms, modifier = Modifier.weight(1f)) { Text("Terms") }
-                        OutlinedButton(onClick = onManageActivity, modifier = Modifier.weight(1f)) { Text("Activity log") }
-                    }
-                    OutlinedButton(onClick = onManageAccounts, modifier = Modifier.fillMaxWidth()) { Text("Accounts") }
-                }
-            }
-
-            // Server Configuration section
-            SectionHeader(icon = Icons.Default.Link, title = "SERVER CONFIGURATION")
+            // Server Configuration
+            SectionHeader(icon = Icons.Default.Dns, title = "SERVER CONNECTION")
 
             Card(
-                colors = CardDefaults.cardColors(containerColor = Navy900),
-                border = androidx.compose.foundation.BorderStroke(1.dp, Slate800),
-                shape = RoundedCornerShape(8.dp),
+                colors = CardDefaults.cardColors(containerColor = colors.surface),
+                border = androidx.compose.foundation.BorderStroke(1.dp, colors.border),
+                shape = RoundedCornerShape(PanelRadius),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Text(
-                        text = "Flask Server URL",
+                        text = "Flask Backend URL",
                         style = MaterialTheme.typography.labelMedium,
-                        color = Slate200,
-                        fontWeight = FontWeight.SemiBold
+                        color = colors.textPrimary,
+                        fontWeight = FontWeight.Bold
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "Enter the base URL of your Senparmis Tech backend server. Use the LAN IP or PythonAnywhere domain.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Slate500,
-                        fontSize = 11.sp
+                        text = "Use your PC's Wi-Fi IP (e.g. http://192.168.1.x:5000) when testing on your phone on the same Wi-Fi, or your PythonAnywhere URL.",
+                        fontSize = 11.5.sp,
+                        color = colors.textMuted
                     )
                     Spacer(modifier = Modifier.height(10.dp))
 
@@ -220,28 +323,18 @@ fun SettingsScreen(
                             urlSaved = false
                             urlError = null
                         },
-                        label = { Text("Server URL", color = Slate500) },
-                        placeholder = { Text("http://10.0.2.2:5000", color = Slate700) },
+                        label = { Text("Server URL") },
+                        placeholder = { Text("https://tevtev.pythonanywhere.com") },
                         singleLine = true,
+                        shape = RoundedCornerShape(ControlRadius),
                         keyboardOptions = KeyboardOptions(
                             keyboardType = KeyboardType.Uri,
                             imeAction = ImeAction.Done
                         ),
                         keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
                         modifier = Modifier.fillMaxWidth(),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedTextColor = Slate50,
-                            unfocusedTextColor = Slate200,
-                            focusedBorderColor = Blue500,
-                            unfocusedBorderColor = Slate700,
-                            cursorColor = Blue400,
-                            focusedLabelColor = Blue400,
-                            unfocusedLabelColor = Slate500,
-                            focusedContainerColor = Navy800,
-                            unfocusedContainerColor = Navy800
-                        ),
                         isError = urlError != null,
-                        supportingText = urlError?.let { { Text(it, color = AbsentRed, fontSize = 11.sp) } }
+                        supportingText = urlError?.let { { Text(it, color = colors.absentFg, fontSize = 11.sp) } }
                     )
 
                     Spacer(modifier = Modifier.height(10.dp))
@@ -249,132 +342,151 @@ fun SettingsScreen(
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(
                             onClick = {
-                                val trimmed = serverUrl.trimEnd('/')
+                                val trimmed = serverUrl.trim()
                                 if (trimmed.isEmpty()) {
                                     urlError = "URL cannot be empty."
                                     return@Button
                                 }
-                                if (!trimmed.startsWith("http://") && !trimmed.startsWith("https://")) {
-                                    urlError = "URL must start with http:// or https://"
-                                    return@Button
-                                }
                                 sessionManager.setServerUrl(trimmed)
-                                serverUrl = trimmed
+                                serverUrl = sessionManager.getServerUrl()
                                 ApiClient.resetClient()
                                 urlSaved = true
                                 urlError = null
                                 focusManager.clearFocus()
                             },
-                            shape = RoundedCornerShape(6.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = Blue600),
-                            modifier = Modifier.weight(1f)
+                            shape = RoundedCornerShape(ControlRadius),
+                            colors = ButtonDefaults.buttonColors(containerColor = colors.primary),
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 44.dp)
                         ) {
-                            if (urlSaved) {
-                                Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text("Saved!", fontWeight = FontWeight.Bold)
-                            } else {
-                                Icon(Icons.Default.Save, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text("Save URL", fontWeight = FontWeight.Bold)
-                            }
+                            Icon(
+                                if (urlSaved) Icons.Default.Check else Icons.Default.Save,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                if (urlSaved) "Saved!" else "Save URL",
+                                color = Color.White,
+                                fontWeight = FontWeight.Bold
+                            )
                         }
                         OutlinedButton(
                             onClick = {
-                                val defaultUrl = "http://10.0.2.2:5000"
+                                val defaultUrl = SessionManager.DEFAULT_URL
                                 serverUrl = defaultUrl
                                 sessionManager.setServerUrl(defaultUrl)
                                 ApiClient.resetClient()
                                 urlSaved = true
                                 urlError = null
                             },
-                            shape = RoundedCornerShape(6.dp),
-                            border = androidx.compose.foundation.BorderStroke(1.dp, Slate700)
+                            shape = RoundedCornerShape(ControlRadius),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, colors.borderStrong),
+                            modifier = Modifier.heightIn(min = 44.dp)
                         ) {
-                            Text("Reset Default", color = Slate400, fontSize = 12.sp)
+                            Text("Cloud Default", color = colors.textSecondary, fontSize = 12.sp)
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(10.dp))
 
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(Navy800, RoundedCornerShape(6.dp))
-                            .border(1.dp, Slate800, RoundedCornerShape(6.dp))
-                            .padding(10.dp)
-                    ) {
-                        Column {
-                            Text("Quick URLs:", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Slate500)
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text("Emulator: http://10.0.2.2:5000", fontSize = 10.sp, color = Slate500)
-                            Text("Local device: http://192.168.x.x:5000", fontSize = 10.sp, color = Slate500)
-                            Text("PythonAnywhere: https://yourname.pythonanywhere.com", fontSize = 10.sp, color = Slate500)
+                    // One-tap presets for quick testing
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        PresetChip("Emulator (10.0.2.2)") {
+                            serverUrl = "http://10.0.2.2:5000"
+                            urlSaved = false
+                        }
+                        PresetChip("LAN Wi-Fi template") {
+                            serverUrl = "http://192.168.1.100:5000"
+                            urlSaved = false
                         }
                     }
                 }
             }
 
-            // App Information section
-            SectionHeader(icon = Icons.Default.Settings, title = "APPLICATION")
-
-            Card(
-                colors = CardDefaults.cardColors(containerColor = Navy900),
-                border = androidx.compose.foundation.BorderStroke(1.dp, Slate800),
-                shape = RoundedCornerShape(8.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    InfoRow("Application", "Senparmis Tech Attendance Tracker")
-                    InfoRow("Institution", "Eclaro Academy")
-                    InfoRow("Developer", "Senparmis Tech")
-                    InfoRow("Build Target", "Android API 26+")
-                    InfoRow("Auth Method", "Session Cookie (Flask)")
-                    InfoRow("Offline Support", "Room DB Draft Cache")
+            if (isLoggedIn) {
+                Button(
+                    onClick = { logoutDialogOpen = true },
+                    shape = RoundedCornerShape(ControlRadius),
+                    colors = ButtonDefaults.buttonColors(containerColor = colors.absentBg),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, colors.absentFg.copy(alpha = 0.45f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                ) {
+                    Icon(Icons.Default.Logout, contentDescription = null, tint = colors.absentFg, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Sign Out", color = colors.absentFg, fontWeight = FontWeight.Bold)
                 }
             }
 
-            // Sign Out button
-            Spacer(modifier = Modifier.height(4.dp))
-            Button(
-                onClick = { logoutDialogOpen = true },
-                shape = RoundedCornerShape(8.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Navy800),
-                border = androidx.compose.foundation.BorderStroke(1.dp, AbsentRed.copy(alpha = 0.4f)),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Icon(Icons.Default.Logout, contentDescription = null, tint = AbsentRed, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.width(8.dp))
-                Text("Sign Out", color = AbsentRed, fontWeight = FontWeight.Bold)
-            }
-
-            Spacer(modifier = Modifier.height(32.dp))
+            Spacer(modifier = Modifier.height(24.dp))
         }
     }
 }
 
 @Composable
-private fun SectionHeader(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon, contentDescription = null, tint = Slate500, modifier = Modifier.size(14.dp))
-        Spacer(modifier = Modifier.width(6.dp))
-        Text(
-            text = title,
-            style = MaterialTheme.typography.labelSmall,
-            color = Slate400,
-            fontWeight = FontWeight.Bold,
-            fontSize = 11.sp
-        )
+private fun MenuTile(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit
+) {
+    val colors = AppTheme.colors
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onClick() }
+            .padding(horizontal = 16.dp, vertical = 13.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(36.dp)
+                .background(colors.surfaceSubtle, RoundedCornerShape(9.dp))
+                .border(1.dp, colors.border, RoundedCornerShape(9.dp)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(icon, contentDescription = null, tint = colors.link, modifier = Modifier.size(18.dp))
+        }
+        Spacer(modifier = Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, fontWeight = FontWeight.Bold, fontSize = 13.5.sp, color = colors.textPrimary)
+            Text(subtitle, fontSize = 11.5.sp, color = colors.textMuted)
+        }
+        Icon(Icons.Default.ChevronRight, contentDescription = null, tint = colors.textMuted, modifier = Modifier.size(18.dp))
     }
 }
 
 @Composable
-private fun InfoRow(label: String, value: String) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween
+private fun PresetChip(label: String, onClick: () -> Unit) {
+    val colors = AppTheme.colors
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(6.dp))
+            .background(colors.surfaceSubtle)
+            .border(1.dp, colors.borderStrong, RoundedCornerShape(6.dp))
+            .clickable { onClick() }
+            .padding(horizontal = 10.dp, vertical = 6.dp)
     ) {
-        Text(text = label, fontSize = 12.sp, color = Slate500)
-        Text(text = value, fontSize = 12.sp, color = Slate200, fontWeight = FontWeight.Medium)
+        Text(label, fontSize = 11.sp, color = colors.link, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+@Composable
+private fun SectionHeader(icon: ImageVector, title: String) {
+    val colors = AppTheme.colors
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, contentDescription = null, tint = colors.textMuted, modifier = Modifier.size(14.dp))
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(
+            text = title,
+            style = MaterialTheme.typography.labelSmall,
+            color = colors.textMuted,
+            fontWeight = FontWeight.Bold,
+            fontSize = 11.sp
+        )
     }
 }

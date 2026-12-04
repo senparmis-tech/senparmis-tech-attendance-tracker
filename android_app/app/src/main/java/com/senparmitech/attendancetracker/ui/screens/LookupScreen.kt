@@ -8,7 +8,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
@@ -26,9 +25,11 @@ import kotlinx.coroutines.launch
 
 @Composable
 fun LookupScreen(
+    isTabRoot: Boolean = false,
     onNavigateBack: () -> Unit
 ) {
     val repository = AttendanceApp.instance.repository
+    val colors = AppTheme.colors
     val scope = rememberCoroutineScope()
 
     var query by remember { mutableStateOf("") }
@@ -56,22 +57,24 @@ fun LookupScreen(
         topBar = {
             AcademicTopBar(
                 title = "Student Lookup",
-                subtitle = "Academic Profile & Contact Records",
+                subtitle = "Academic Profile & Guardian Contacts",
+                showBrandCrest = isTabRoot,
                 actions = {
-                    IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = Slate400)
+                    if (!isTabRoot) {
+                        IconButton(onClick = onNavigateBack, modifier = Modifier.size(44.dp)) {
+                            Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = colors.textMuted)
+                        }
                     }
                 }
             )
         },
-        containerColor = Navy950
+        containerColor = colors.page
     ) { padding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
         ) {
-            // Search Input
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -83,14 +86,17 @@ fun LookupScreen(
                         query = it
                         doSearch(it)
                     },
-                    placeholder = { Text("Search by student name or ID...", fontSize = 13.sp) },
-                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = Slate400) },
+                    placeholder = { Text("Search by student name or ID...", fontSize = 13.sp, color = colors.textMuted) },
+                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = colors.textMuted) },
                     singleLine = true,
+                    shape = RoundedCornerShape(ControlRadius),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = Blue500,
-                        unfocusedBorderColor = Slate800,
-                        focusedTextColor = Slate50,
-                        unfocusedTextColor = Slate50
+                        focusedBorderColor = colors.primary,
+                        unfocusedBorderColor = colors.border,
+                        focusedTextColor = colors.textPrimary,
+                        unfocusedTextColor = colors.textPrimary,
+                        focusedContainerColor = colors.surface,
+                        unfocusedContainerColor = colors.surface
                     ),
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -100,13 +106,13 @@ fun LookupScreen(
                 text = "FOUND $totalMatches ENROLLED STUDENTS",
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
-                color = Slate400,
+                color = colors.textMuted,
                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp)
             )
 
             if (isLoading) {
                 Box(modifier = Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = Blue500)
+                    CircularProgressIndicator(color = colors.primary)
                 }
             } else {
                 LazyColumn(
@@ -119,9 +125,9 @@ fun LookupScreen(
                 ) {
                     items(results) { p ->
                         Card(
-                            colors = CardDefaults.cardColors(containerColor = Navy900),
-                            border = androidx.compose.foundation.BorderStroke(1.dp, Slate800),
-                            shape = RoundedCornerShape(8.dp),
+                            colors = CardDefaults.cardColors(containerColor = colors.surface),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, colors.border),
+                            shape = RoundedCornerShape(PanelRadius),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(modifier = Modifier.padding(14.dp)) {
@@ -131,19 +137,19 @@ fun LookupScreen(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
-                                        Text(p.name, fontWeight = FontWeight.Bold, color = Slate50, fontSize = 15.sp)
+                                        Text(p.name, fontWeight = FontWeight.Bold, color = colors.textPrimary, fontSize = 15.sp)
                                         if (!p.student_no.isNullOrBlank()) {
-                                            Text("ID: ${p.student_no}", fontSize = 11.5.sp, color = Blue400, fontWeight = FontWeight.SemiBold)
+                                            Text("ID: ${p.student_no}", fontSize = 11.5.sp, color = colors.link, fontWeight = FontWeight.SemiBold)
                                         }
                                     }
                                     if (p.sections.isNotEmpty()) {
                                         Box(
                                             modifier = Modifier
-                                                .background(Navy800, RoundedCornerShape(4.dp))
-                                                .border(1.dp, Slate700, RoundedCornerShape(4.dp))
-                                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                                                .background(colors.surfaceSubtle, RoundedCornerShape(6.dp))
+                                                .border(1.dp, colors.borderStrong, RoundedCornerShape(6.dp))
+                                                .padding(horizontal = 7.dp, vertical = 2.dp)
                                         ) {
-                                            Text(p.sections.joinToString(", "), fontSize = 11.sp, color = Slate300, fontWeight = FontWeight.Bold)
+                                            Text(p.sections.joinToString(", "), fontSize = 11.sp, color = colors.brandAccent, fontWeight = FontWeight.Bold)
                                         }
                                     }
                                 }
@@ -151,38 +157,40 @@ fun LookupScreen(
                                 if (!p.guardian_name.isNullOrBlank() || !p.guardian_phone.isNullOrBlank()) {
                                     Spacer(modifier = Modifier.height(8.dp))
                                     Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Icon(Icons.Default.Phone, contentDescription = null, tint = Slate400, modifier = Modifier.size(13.dp))
+                                        Icon(Icons.Default.Phone, contentDescription = null, tint = colors.textMuted, modifier = Modifier.size(13.dp))
                                         Spacer(modifier = Modifier.width(4.dp))
                                         Text(
-                                            text = "Guardian: ${p.guardian_name.orEmpty()} (${p.guardian_phone.orEmpty()})",
-                                            fontSize = 11.5.sp,
-                                            color = Slate400
+                                            text = "Guardian: ${p.guardian_name.orEmpty()} ${p.guardian_phone?.takeIf { it.isNotBlank() }?.let { "($it)" }.orEmpty()}",
+                                            fontSize = 12.sp,
+                                            color = colors.textSecondary
                                         )
                                     }
                                 }
 
                                 if (p.subjects.isNotEmpty()) {
                                     Spacer(modifier = Modifier.height(10.dp))
-                                    Divider(color = Slate800, thickness = 1.dp)
+                                    HorizontalDivider(color = colors.border, thickness = 1.dp)
                                     Spacer(modifier = Modifier.height(8.dp))
-                                    Text("ACADEMIC ENROLLMENTS & STANDING", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Slate400)
+                                    Text("ENROLLMENTS & STANDING", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = colors.textMuted)
                                     Spacer(modifier = Modifier.height(4.dp))
 
                                     p.subjects.forEach { s ->
                                         Row(
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .padding(vertical = 2.dp),
-                                            horizontalArrangement = Arrangement.SpaceBetween
+                                                .padding(vertical = 3.dp),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            Text("${s.subject} (${s.section})", fontSize = 12.sp, color = Slate200)
-                                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            Text("${s.subject} (${s.section})", fontSize = 12.5.sp, color = colors.textSecondary)
+                                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                                 if (s.rate != null) {
+                                                    val pct = (s.rate * 100).toInt()
                                                     Text(
-                                                        "Att: ${(s.rate * 100).toInt()}%",
+                                                        "Att: $pct%",
                                                         fontSize = 11.5.sp,
                                                         fontWeight = FontWeight.Bold,
-                                                        color = if (s.rate < 0.8) AbsentRed else PresentGreen
+                                                        color = if (s.rate < 0.8) colors.absentFg else colors.presentFg
                                                     )
                                                 }
                                                 if (s.scale != null && s.final_pct != null) {
@@ -190,7 +198,7 @@ fun LookupScreen(
                                                         "%.1f%% (%s)".format(s.final_pct, s.scale),
                                                         fontSize = 11.5.sp,
                                                         fontWeight = FontWeight.Bold,
-                                                        color = Blue400
+                                                        color = colors.link
                                                     )
                                                 }
                                             }
